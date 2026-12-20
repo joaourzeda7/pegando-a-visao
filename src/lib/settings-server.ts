@@ -106,6 +106,6 @@ export async function getQuotaSummary(): Promise<QuotaSummary> {
     remainingSafe,
     billableRequests,
     estimatedCostUsd,
-    hasGoogleApiKey: Boolean(process.env.GOOGLE_PLACES_API_KEY?.trim()),
+    hasGoogleApiKey: Boolean(process.env.SERPER_API_KEY?.trim()),
   };
 }

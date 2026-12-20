@@ -46,7 +46,7 @@ export function GarimpoTab({
   const [niche, setNiche] = useState("");
   const [city, setCity] = useState("");
   const [results, setResults] = useState<GarimpoPlace[]>([]);
-  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [nextPage, setNextPage] = useState<number | null>(null);
   const [isDemoResults, setIsDemoResults] = useState(false);
   const [filter, setFilter] = useState<FilterMode>("all");
   const [loading, setLoading] = useState(false);
@@ -55,7 +55,7 @@ export function GarimpoTab({
   const [savingBatch, setSavingBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function runSearch(options: { demo?: boolean; appendToken?: string }) {
+  async function runSearch(options: { demo?: boolean; page?: number }) {
     const cleanNiche = niche.trim();
     const cleanCity = city.trim();
     if (!cleanNiche || !cleanCity) {
@@ -64,7 +64,8 @@ export function GarimpoTab({
     }
 
     setError(null);
-    if (options.appendToken) {
+    const isAppend = Boolean(options.page && options.page > 1);
+    if (isAppend) {
       setLoadingMore(true);
     } else {
       setLoading(true);
@@ -77,14 +78,14 @@ export function GarimpoTab({
         body: JSON.stringify({
           niche: cleanNiche,
           city: cleanCity,
-          pageToken: options.appendToken,
+          page: options.page ?? 1,
           demo: options.demo,
         }),
       });
 
       const data = (await res.json().catch(() => ({}))) as {
         places?: GarimpoPlace[];
-        nextPageToken?: string | null;
+        nextPage?: number | null;
         isDemo?: boolean;
         quota?: QuotaSummary;
         error?: string;
@@ -101,9 +102,9 @@ export function GarimpoTab({
 
       const incoming = data.places || [];
       setIsDemoResults(Boolean(data.isDemo));
-      setNextPageToken(data.nextPageToken || null);
+      setNextPage(data.nextPage || null);
 
-      if (options.appendToken) {
+      if (isAppend) {
         setResults((prev) => {
           const seen = new Set(prev.map((p) => p.placeId));
           return [...prev, ...incoming.filter((p) => !seen.has(p.placeId))];
@@ -232,7 +233,7 @@ export function GarimpoTab({
           {!quota.hasGoogleApiKey && (
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFE4DA] border-2 border-[#14181F] text-xs font-extrabold">
               <AlertCircle className="w-3.5 h-3.5 text-[#FF5A26]" />
-              Google API Key não configurada — use o Modo Demo ou adicione no .env.local
+              SERPER_API_KEY não configurada — crie grátis em serper.dev ou teste o Demo
             </span>
           )}
         </div>
@@ -296,7 +297,7 @@ export function GarimpoTab({
                     .then((d: { places?: GarimpoPlace[]; quota?: QuotaSummary }) => {
                       setResults(d.places || []);
                       setIsDemoResults(true);
-                      setNextPageToken(null);
+                      setNextPage(null);
                       setError(null);
                       if (d.quota) onQuotaUpdated(d.quota);
                       onNotify("Modo Demo carregado (custo zero de API)!");
@@ -540,17 +541,17 @@ export function GarimpoTab({
             })}
           </div>
 
-          {nextPageToken && (
+          {nextPage && (
             <div className="flex justify-center pt-2">
               <button
-                onClick={() => runSearch({ appendToken: nextPageToken })}
+                onClick={() => runSearch({ page: nextPage })}
                 disabled={loadingMore}
                 className="sticker-btn px-6 py-2.5 rounded-xl bg-white hover:bg-[#FFF2CC] text-xs font-extrabold flex items-center gap-2 cursor-pointer"
               >
                 {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
                 {loadingMore
                   ? "Carregando mais..."
-                  : "Carregar mais resultados (+20)"}
+                  : `Carregar página ${nextPage}`}
               </button>
             </div>
           )}

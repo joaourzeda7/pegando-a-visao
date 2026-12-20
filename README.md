@@ -25,14 +25,11 @@ npm run dev
 
 Acesse `http://localhost:3000`. A senha padrão no `.env.local` é `pegandoavisao123` (troque quando quiser).
 
-## Como gerar a `GOOGLE_PLACES_API_KEY`
+## Como gerar a `SERPER_API_KEY` (grátis, sem cartão)
 
-1. Acesse [console.cloud.google.com](https://console.cloud.google.com) e crie um projeto (ex: `pegando-a-visao`).
-2. Ative o faturamento no projeto (o Google exige cartão cadastrado para liberar a faixa gratuita mensal de ~1.000 buscas/mês da Places API New).
-3. Vá em **APIs e Serviços → Biblioteca**, procure por **Places API (New)** e clique em **Ativar**.
-4. Vá em **APIs e Serviços → Credenciais → Criar credenciais → Chave de API**.
-5. Clique em **Editar chave** e em **Restrições de API** selecione apenas **Places API (New)** (boa prática de segurança).
-6. Cole a chave em `GOOGLE_PLACES_API_KEY` no seu `.env.local` (e nas variáveis de ambiente da Vercel).
+1. Acesse [serper.dev](https://serper.dev) e clique em **Sign up** (pode entrar direto com sua conta Google — **não pede cartão**).
+2. Você já ganha **2.500 buscas grátis** no Google Maps.
+3. No painel, vá em **API Key**, copie sua chave e cole em `SERPER_API_KEY` no `.env.local` (e nas variáveis de ambiente da Vercel).
 
 ## Deploy na Vercel
 

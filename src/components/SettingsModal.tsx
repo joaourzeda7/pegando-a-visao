@@ -103,7 +103,7 @@ export function SettingsModal({
               Configurações & Cota da API
             </h2>
             <p className="text-xs text-[#4B5563]">
-              Controle seus créditos do Google Places, template de WhatsApp e presets.
+              Controle seus créditos do Serper.dev (Google Maps), template de WhatsApp e presets.
             </p>
           </div>
           <button
@@ -120,7 +120,7 @@ export function SettingsModal({
             <div className="flex items-center gap-2">
               <Gauge className="w-5 h-5 text-[#14181F]" />
               <h3 className="font-extrabold text-sm">
-                Uso Google Places API ({quota.month})
+                Uso Serper.dev / Google Maps ({quota.month})
               </h3>
             </div>
             {quota.hasGoogleApiKey ? (
@@ -131,7 +131,7 @@ export function SettingsModal({
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFE4DA] border-2 border-[#14181F] text-xs font-extrabold">
                 <AlertTriangle className="w-3.5 h-3.5 text-[#FF5A26]" />
-                Sem chave (GOOGLE_PLACES_API_KEY)
+                Sem chave (SERPER_API_KEY)
               </span>
             )}
           </div>
@@ -154,9 +154,9 @@ export function SettingsModal({
               />
             </div>
             <p className="text-[11px] text-[#4B5563] mt-1.5">
-              Cada busca (ou clique em &quot;Carregar mais&quot;) conta 1 requisição (~20
-              comércios). A faixa gratuita mensal do Google Places (New) Enterprise é
-              de ~1.000 requisições/mês.
+              Cada busca (ou clique em &quot;Carregar página&quot;) consome 1 crédito no
+              Serper.dev (~10–20 comércios do Google Maps). O plano gratuito inclui
+              2.500 buscas sem cartão de crédito.
             </p>
           </div>
 

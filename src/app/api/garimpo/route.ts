@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { inArray } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
@@ -13,26 +13,37 @@ import { classifyWebPresence, sanitizeExternalUrl } from "@/lib/web-presence";
 const searchSchema = z.object({
   niche: z.string().trim().min(2, "Informe o nicho.").max(80),
   city: z.string().trim().min(2, "Informe a cidade ou bairro.").max(100),
-  pageToken: z.string().trim().optional(),
+  page: z.number().int().min(1).max(20).optional(),
   demo: z.boolean().optional(),
 });
 
-interface GooglePlaceResult {
-  id?: string;
-  displayName?: { text?: string };
-  formattedAddress?: string;
-  nationalPhoneNumber?: string;
-  internationalPhoneNumber?: string;
-  websiteUri?: string;
+interface SerperPlaceResult {
+  position?: number;
+  title?: string;
+  address?: string;
+  phoneNumber?: string;
+  website?: string;
   rating?: number;
-  userRatingCount?: number;
-  googleMapsUri?: string;
+  ratingCount?: number;
+  category?: string;
+  cid?: string;
+  placeId?: string;
 }
 
-interface GoogleSearchTextResponse {
-  places?: GooglePlaceResult[];
-  nextPageToken?: string;
-  error?: { message?: string; status?: string };
+interface SerperPlacesResponse {
+  places?: SerperPlaceResult[];
+  message?: string;
+  statusCode?: number;
+}
+
+function buildPlaceId(p: SerperPlaceResult, city: string): string {
+  if (p.cid) return `cid:${p.cid}`;
+  if (p.placeId) return `pid:${p.placeId}`;
+  const hash = createHash("sha1")
+    .update(`${p.title || ""}|${p.address || ""}|${city}`.toLowerCase())
+    .digest("hex")
+    .slice(0, 16);
+  return `serper:${hash}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -55,7 +66,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { niche, city, pageToken, demo } = parsed.data;
+  const { niche, city, demo } = parsed.data;
+  const page = parsed.data.page ?? 1;
   const db = await ensureDbInitialized();
 
   // Demo mode (explicit user choice, zero API cost)
@@ -79,30 +91,30 @@ export async function POST(request: NextRequest) {
     const quota = await getQuotaSummary();
     return NextResponse.json({
       places: results,
-      nextPageToken: null,
+      nextPage: null,
       isDemo: true,
       quota,
     });
   }
 
-  const apiKey = process.env.GOOGLE_PLACES_API_KEY?.trim();
+  const apiKey = process.env.SERPER_API_KEY?.trim();
   if (!apiKey) {
     return NextResponse.json(
       {
         error:
-          "GOOGLE_PLACES_API_KEY não configurada. Adicione a chave no arquivo .env.local (ou nas variáveis da Vercel) ou use o Modo Demo.",
+          "SERPER_API_KEY não configurada. Crie sua chave grátis (sem cartão) em serper.dev e adicione no .env.local ou na Vercel — ou clique em Demo.",
         code: "MISSING_API_KEY",
       },
       { status: 400 }
     );
   }
 
-  // Enforce monthly safe limit to protect user's Google Cloud free tier
+  // Enforce safe limit to protect free credits
   const quotaBefore = await getQuotaSummary();
   if (quotaBefore.requestsThisMonth >= quotaBefore.safeLimit) {
     return NextResponse.json(
       {
-        error: `Trava de segurança atingida (${quotaBefore.requestsThisMonth}/${quotaBefore.safeLimit} chamadas neste mês). Aumente o limite em Configurações se quiser continuar.`,
+        error: `Trava de segurança atingida (${quotaBefore.requestsThisMonth}/${quotaBefore.safeLimit} buscas neste mês). Aumente o limite em Configurações se quiser continuar.`,
         code: "SAFE_LIMIT_REACHED",
         quota: quotaBefore,
       },
@@ -110,59 +122,39 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const textQuery = `${niche} em ${city}`;
-  const payload: Record<string, unknown> = {
-    textQuery,
-    languageCode: "pt-BR",
-    regionCode: "BR",
-    pageSize: 20,
-  };
-  if (pageToken) {
-    payload.pageToken = pageToken;
-  }
-
-  // Request only the exact fields we use to stay lean
-  const fieldMask = [
-    "places.id",
-    "places.displayName",
-    "places.formattedAddress",
-    "places.nationalPhoneNumber",
-    "places.internationalPhoneNumber",
-    "places.websiteUri",
-    "places.rating",
-    "places.userRatingCount",
-    "places.googleMapsUri",
-    "nextPageToken",
-  ].join(",");
-
-  let googleRes: Response;
+  const query = `${niche} em ${city}`;
+  let serperRes: Response;
   try {
-    googleRes = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    serperRes = await fetch("https://google.serper.dev/places", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask": fieldMask,
+        "X-API-KEY": apiKey,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        q: query,
+        gl: "br",
+        hl: "pt-br",
+        page,
+      }),
       cache: "no-store",
     });
   } catch (err) {
-    console.error("Google Places network error:", err);
+    console.error("Serper network error:", err);
     return NextResponse.json(
-      { error: "Falha de rede ao consultar a Google Places API." },
+      { error: "Falha de rede ao consultar o Serper.dev." },
       { status: 502 }
     );
   }
 
-  const data = (await googleRes.json().catch(() => ({}))) as GoogleSearchTextResponse;
-  if (!googleRes.ok) {
-    console.error("Google Places API error:", googleRes.status, data);
+  const data = (await serperRes.json().catch(() => ({}))) as SerperPlacesResponse;
+  if (!serperRes.ok) {
+    console.error("Serper API error:", serperRes.status, data);
     return NextResponse.json(
       {
         error:
-          data.error?.message ||
-          `Google Places API retornou erro ${googleRes.status}. Verifique se a Places API (New) está ativada e com faturamento habilitado.`,
+          data.message ||
+          `Serper.dev retornou erro ${serperRes.status}. Verifique sua SERPER_API_KEY.`,
       },
       { status: 502 }
     );
@@ -170,36 +162,42 @@ export async function POST(request: NextRequest) {
 
   const rawPlaces = Array.isArray(data.places) ? data.places : [];
 
-  // Record usage right after a successful Google API response
+  // Record usage right after a successful Serper response
   const isOverFreeTier = quotaBefore.requestsThisMonth >= quotaBefore.freeQuota;
   await db.insert(apiUsage).values({
     id: randomUUID(),
     month: getCurrentMonthKey(),
-    endpoint: "places_text_search",
-    query: textQuery,
+    endpoint: "serper_places",
+    query: `${query} (p.${page})`,
     resultsCount: rawPlaces.length,
     estimatedCostUsd: isOverFreeTier ? ESTIMATED_COST_PER_REQUEST_USD : 0,
     createdAt: Date.now(),
   });
 
   const mapped = rawPlaces
-    .filter((p) => Boolean(p.id && p.displayName?.text))
+    .filter((p) => Boolean(p.title?.trim()))
     .map((p) => {
-      const classified = classifyWebPresence(p.websiteUri);
+      const classified = classifyWebPresence(p.website);
+      const mapsUrl = p.cid
+        ? `https://www.google.com/maps?cid=${encodeURIComponent(p.cid)}`
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            `${p.title} ${p.address || city}`
+          )}`;
+
       return {
-        placeId: p.id!,
-        name: p.displayName!.text!.trim(),
+        placeId: buildPlaceId(p, city),
+        name: p.title!.trim(),
         niche,
         city,
-        address: p.formattedAddress || null,
-        phone: p.nationalPhoneNumber || p.internationalPhoneNumber || null,
+        address: p.address || null,
+        phone: p.phoneNumber || null,
         website: classified.cleanUrl,
         webPresence: classified.webPresence,
         webPresenceLabel: classified.webPresenceLabel,
         rating: typeof p.rating === "number" ? p.rating : null,
         userRatingCount:
-          typeof p.userRatingCount === "number" ? p.userRatingCount : null,
-        googleMapsUri: sanitizeExternalUrl(p.googleMapsUri),
+          typeof p.ratingCount === "number" ? p.ratingCount : null,
+        googleMapsUri: sanitizeExternalUrl(mapsUrl),
       };
     });
 
@@ -222,7 +220,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     places: results,
-    nextPageToken: data.nextPageToken || null,
+    nextPage: rawPlaces.length >= 10 && page < 10 ? page + 1 : null,
     isDemo: false,
     quota,
   });

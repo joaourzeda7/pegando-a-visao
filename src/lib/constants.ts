@@ -78,8 +78,8 @@ export const DEFAULT_WHATSAPP_TEMPLATE = `Olá, tudo bem? Vi o perfil da *{{nome
 
 Eu crio landing pages rápidas voltadas pra trazer clientes do Google e do Instagram direto pro WhatsApp. Posso te mandar uma ideia rápida de como ficaria pra {{nome}}?`;
 
-// Google Places API (New) Text Search Enterprise tier (includes phone + website):
-// Free tier: 1,000 requests/month per SKU. After that: ~$35 / 1,000 requests ($0.035/req).
-export const DEFAULT_MONTHLY_FREE_QUOTA = 1000;
-export const DEFAULT_MONTHLY_SAFE_LIMIT = 900;
-export const ESTIMATED_COST_PER_REQUEST_USD = 0.035;
+// Serper.dev Google Places/Maps API:
+// Free tier: 2,500 searches free (no credit card required). After that: ~$1 / 1,000 searches ($0.001/req).
+export const DEFAULT_MONTHLY_FREE_QUOTA = 2500;
+export const DEFAULT_MONTHLY_SAFE_LIMIT = 2400;
+export const ESTIMATED_COST_PER_REQUEST_USD = 0.001;
