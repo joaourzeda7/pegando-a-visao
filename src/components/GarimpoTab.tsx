@@ -7,6 +7,7 @@ import {
   BookmarkPlus,
   ExternalLink,
   FlaskConical,
+  Instagram,
   Loader2,
   MapPin,
   MessageCircle,
@@ -19,7 +20,11 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { GarimpoPlace } from "@/lib/demo-places";
 import type { LeadRow } from "@/lib/db/schema";
 import type { QuotaSummary } from "@/lib/settings-server";
-import { buildWhatsAppUrl } from "@/lib/web-presence";
+import {
+  buildInstagramSearchUrl,
+  buildWhatsAppUrl,
+  extractInstagramHandle,
+} from "@/lib/web-presence";
 import { PresenceBadge } from "./PresenceBadge";
 
 interface GarimpoTabProps {
@@ -435,6 +440,11 @@ export function GarimpoTab({
                 nicho: place.niche,
                 cidade: place.city,
               });
+              const igHandle = extractInstagramHandle(place.website);
+              const igUrl =
+                igHandle && place.website
+                  ? place.website
+                  : buildInstagramSearchUrl(place.name, place.city);
 
               return (
                 <article
@@ -481,8 +491,21 @@ export function GarimpoTab({
                       </p>
                     )}
 
-                    <div className="flex flex-wrap gap-2 pt-0.5">
-                      {place.website && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={igUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-1 rounded-lg border-2 border-[#14181F] transition ${
+                          igHandle
+                            ? "bg-[#FCE7F3] text-[#14181F] hover:bg-[#FBCFE8]"
+                            : "bg-[#FAF6EE] text-[#4B5563] hover:bg-[#FCE7F3] hover:text-[#14181F]"
+                        }`}
+                      >
+                        <Instagram className="w-3.5 h-3.5 text-[#E1306C]" />
+                        {igHandle ? igHandle : "Buscar IG"}
+                      </a>
+                      {place.website && !igHandle && (
                         <a
                           href={place.website}
                           target="_blank"

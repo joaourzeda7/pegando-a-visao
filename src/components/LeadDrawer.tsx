@@ -4,6 +4,7 @@ import {
   Clock,
   Copy,
   ExternalLink,
+  Instagram,
   MapPin,
   MessageCircle,
   Phone,
@@ -16,7 +17,12 @@ import {
 import { useEffect, useState } from "react";
 import { CRM_STATUSES, type LeadStatus } from "@/lib/constants";
 import type { LeadHistoryRow, LeadRow } from "@/lib/db/schema";
-import { buildWhatsAppUrl, renderWhatsAppMessage } from "@/lib/web-presence";
+import {
+  buildInstagramSearchUrl,
+  buildWhatsAppUrl,
+  extractInstagramHandle,
+  renderWhatsAppMessage,
+} from "@/lib/web-presence";
 import { PresenceBadge } from "./PresenceBadge";
 
 interface LeadDrawerProps {
@@ -73,6 +79,11 @@ export function LeadDrawer({
     nicho: lead.niche,
     cidade: lead.city,
   });
+  const igHandle = extractInstagramHandle(lead.website);
+  const igUrl =
+    igHandle && lead.website
+      ? lead.website
+      : buildInstagramSearchUrl(lead.name, lead.city);
 
   async function handleStatusChange(nextStatus: LeadStatus) {
     if (!lead) return;
@@ -247,7 +258,20 @@ export function LeadDrawer({
             </div>
           )}
           <div className="flex flex-wrap gap-2 pt-1">
-            {lead.website && (
+            <a
+              href={igUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex items-center gap-1.5 text-xs font-extrabold px-3 py-1.5 rounded-lg border-2 border-[#14181F] ${
+                igHandle
+                  ? "bg-[#FCE7F3] hover:bg-[#FBCFE8]"
+                  : "bg-[#FAF6EE] hover:bg-[#FCE7F3]"
+              }`}
+            >
+              <Instagram className="w-3.5 h-3.5 text-[#E1306C]" />
+              {igHandle ? igHandle : "Buscar Instagram"}
+            </a>
+            {lead.website && !igHandle && (
               <a
                 href={lead.website}
                 target="_blank"

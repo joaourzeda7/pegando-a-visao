@@ -35,23 +35,102 @@ const SOCIAL_OR_BIO_HOSTS: Array<{ match: string; label: string }> = [
   { match: "fresha.com", label: "Fresha" },
 ];
 
-export function sanitizeExternalUrl(raw?: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
+const IG_RESERVED_SEGMENTS = new Set([
+  "p",
+  "reel",
+  "reels",
+  "stories",
+  "explore",
+  "accounts",
+  "direct",
+  "tv",
+  "share",
+  "s",
+  "ar",
+]);
+
+function parseSafeHttpUrl(raw: string): URL | null {
   try {
     const withProtocol =
-      trimmed.startsWith("http://") || trimmed.startsWith("https://")
-        ? trimmed
-        : `https://${trimmed}`;
+      raw.startsWith("http://") || raw.startsWith("https://")
+        ? raw
+        : `https://${raw}`;
     const parsed = new URL(withProtocol);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
       return null;
     }
-    return parsed.toString();
+    return parsed;
   } catch {
     return null;
   }
+}
+
+function unwrapRedirectUrl(url: URL, depth = 0): URL {
+  if (depth >= 3) return url;
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+
+  // Google redirect links: google.com/url?q=... or google.com.br/url?url=...
+  if (
+    (host === "google.com" || host.startsWith("google.com.")) &&
+    url.pathname === "/url"
+  ) {
+    const target = url.searchParams.get("q") || url.searchParams.get("url");
+    if (target) {
+      const next = parseSafeHttpUrl(target.trim());
+      if (next) return unwrapRedirectUrl(next, depth + 1);
+    }
+  }
+
+  // Instagram / Facebook outbound redirectors
+  if (
+    host === "l.instagram.com" ||
+    host === "l.facebook.com" ||
+    host === "lm.facebook.com"
+  ) {
+    const target = url.searchParams.get("u");
+    if (target) {
+      const next = parseSafeHttpUrl(target.trim());
+      if (next) return unwrapRedirectUrl(next, depth + 1);
+    }
+  }
+
+  return url;
+}
+
+export function sanitizeExternalUrl(raw?: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = parseSafeHttpUrl(trimmed);
+  if (!parsed) return null;
+  return unwrapRedirectUrl(parsed).toString();
+}
+
+export function extractInstagramHandle(rawUrl?: string | null): string | null {
+  const clean = sanitizeExternalUrl(rawUrl);
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+    if (host !== "instagram.com" && host !== "instagr.am") return null;
+
+    const segments = parsed.pathname
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (segments.length === 0) return null;
+
+    const first = segments[0].replace(/^@/, "");
+    if (!first || IG_RESERVED_SEGMENTS.has(first.toLowerCase())) return null;
+    return `@${first}`;
+  } catch {
+    return null;
+  }
+}
+
+export function buildInstagramSearchUrl(name: string, city?: string | null): string {
+  const query = `site:instagram.com "${name.trim()}" ${city?.trim() || ""}`.trim();
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
 }
 
 export function classifyWebPresence(websiteUri?: string | null): {
@@ -69,7 +148,24 @@ export function classifyWebPresence(websiteUri?: string | null): {
   }
 
   try {
-    const host = new URL(cleanUrl).hostname.toLowerCase().replace(/^www\./, "");
+    const parsed = new URL(cleanUrl);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+
+    // Plain Google Maps / Google Search links are not real business websites
+    if (
+      (host === "google.com" || host.startsWith("google.com.")) &&
+      (parsed.pathname.startsWith("/maps") ||
+        parsed.pathname.startsWith("/search") ||
+        parsed.pathname === "/" ||
+        parsed.pathname === "")
+    ) {
+      return {
+        webPresence: "social_only",
+        webPresenceLabel: "Google Maps",
+        cleanUrl,
+      };
+    }
+
     for (const entry of SOCIAL_OR_BIO_HOSTS) {
       if (host === entry.match || host.endsWith(`.${entry.match}`)) {
         return {
@@ -97,11 +193,9 @@ export function normalizeBrazilianPhone(phone?: string | null): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "");
   if (digits.length < 10) return null;
-  // Already has Brazil country code 55
   if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) {
     return digits;
   }
-  // Standard BR DDD + number (10 or 11 digits)
   if (digits.length === 10 || digits.length === 11) {
     return `55${digits}`;
   }

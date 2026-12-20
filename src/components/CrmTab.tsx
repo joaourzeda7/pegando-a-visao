@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Instagram,
   Kanban,
   List,
   MessageCircle,
@@ -11,7 +12,11 @@ import {
 import { useMemo, useState } from "react";
 import { CRM_STATUSES, type LeadStatus } from "@/lib/constants";
 import type { LeadRow } from "@/lib/db/schema";
-import { buildWhatsAppUrl } from "@/lib/web-presence";
+import {
+  buildInstagramSearchUrl,
+  buildWhatsAppUrl,
+  extractInstagramHandle,
+} from "@/lib/web-presence";
 import { PresenceBadge } from "./PresenceBadge";
 
 interface CrmTabProps {
@@ -332,6 +337,11 @@ export function CrmTab({
                       nicho: lead.niche,
                       cidade: lead.city,
                     });
+                    const igHandle = extractInstagramHandle(lead.website);
+                    const igUrl =
+                      igHandle && lead.website
+                        ? lead.website
+                        : buildInstagramSearchUrl(lead.name, lead.city);
                     return (
                       <div
                         key={lead.id}
@@ -391,6 +401,15 @@ export function CrmTab({
                               Sem telefone
                             </span>
                           )}
+                          <a
+                            href={igUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={igHandle || "Buscar Instagram"}
+                            className="p-1.5 rounded-lg bg-[#FCE7F3] border border-[#14181F] hover:bg-[#FBCFE8]"
+                          >
+                            <Instagram className="w-3.5 h-3.5 text-[#E1306C]" />
+                          </a>
                           <button
                             onClick={() => onSelectLead(lead)}
                             className="px-2.5 py-1.5 rounded-lg bg-[#FAF6EE] border border-[#14181F] text-[11px] font-extrabold cursor-pointer hover:bg-[#FFF2CC]"
