@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-cream: #FAF6EE;
+  --color-paper: #FFFFFF;
+  --color-charcoal: #14181F;
+  --color-gold: #FFB800;
+  --color-gold-soft: #FFF2CC;
+  --color-coral: #FF5A26;
+  --color-coral-soft: #FFE4DA;
+  --color-emerald: #00C27A;
+  --color-emerald-soft: #D6F8EA;
+
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+:root {
+  --bg-cream: #FAF6EE;
+  --ink-charcoal: #14181F;
+}
+
+body {
+  background-color: var(--bg-cream);
+  color: var(--ink-charcoal);
+  font-family: var(--font-sans);
+  background-image: radial-gradient(rgba(20, 24, 31, 0.06) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Neo-brutalist streetwear sticker surfaces */
+.sticker-card {
+  background-color: #FFFFFF;
+  border: 2.5px solid #14181F;
+  border-radius: 1rem;
+  box-shadow: 4px 4px 0px #14181F;
+}
+
+.sticker-card-sm {
+  background-color: #FFFFFF;
+  border: 2px solid #14181F;
+  border-radius: 0.75rem;
+  box-shadow: 3px 3px 0px #14181F;
+}
+
+.sticker-btn {
+  border: 2px solid #14181F;
+  box-shadow: 3px 3px 0px #14181F;
+  transition: transform 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.sticker-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px #14181F;
+}
+
+.sticker-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #14181F;
+}
+
+.sticker-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sticker-input {
+  background-color: #FFFFFF;
+  border: 2px solid #14181F;
+  border-radius: 0.75rem;
+  transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.sticker-input:focus {
+  outline: none;
+  box-shadow: 3px 3px 0px #FFB800;
+}
+
+/* Subtle scrollbar for Kanban columns */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1EADA;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #14181F;
+  border-radius: 999px;
+}
