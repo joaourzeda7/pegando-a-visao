@@ -6,12 +6,14 @@ import { isAuthenticatedServer } from "@/lib/auth";
 import { CRM_STATUSES } from "@/lib/constants";
 import { ensureDbInitialized } from "@/lib/db";
 import { leadHistory, leads } from "@/lib/db/schema";
+import { classifyWebPresence } from "@/lib/web-presence";
 
 const patchLeadSchema = z.object({
   status: z
     .enum(["novo", "abordado", "respondeu", "proposta", "fechado", "perdido"])
     .optional(),
   notes: z.string().max(4000).optional(),
+  website: z.string().max(400).nullable().optional(),
   addHistoryNote: z.string().trim().min(1).max(1000).optional(),
   logWhatsAppClick: z.boolean().optional(),
 });
@@ -93,6 +95,13 @@ export async function PATCH(
 
   if (typeof parsed.data.notes === "string") {
     updates.notes = parsed.data.notes;
+  }
+
+  if (parsed.data.website !== undefined) {
+    const classified = classifyWebPresence(parsed.data.website);
+    updates.website = classified.cleanUrl;
+    updates.webPresence = classified.webPresence;
+    updates.webPresenceLabel = classified.webPresenceLabel;
   }
 
   if (parsed.data.addHistoryNote) {

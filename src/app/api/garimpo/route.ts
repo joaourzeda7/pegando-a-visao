@@ -23,11 +23,36 @@ interface SerperPlaceResult {
   address?: string;
   phoneNumber?: string;
   website?: string;
+  url?: string;
+  domain?: string;
+  bookingLinks?: Array<string | { url?: string; link?: string }>;
+  menuLink?: string;
+  orderLinks?: Array<string | { url?: string; link?: string }>;
   rating?: number;
   ratingCount?: number;
   category?: string;
   cid?: string;
   placeId?: string;
+}
+
+function extractCandidateWebsite(p: SerperPlaceResult): string | null {
+  if (p.website?.trim()) return p.website.trim();
+  if (p.url?.trim()) return p.url.trim();
+  if (p.domain?.trim()) return p.domain.trim();
+  if (p.menuLink?.trim()) return p.menuLink.trim();
+
+  const listSources = [p.bookingLinks, p.orderLinks];
+  for (const list of listSources) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (typeof item === "string" && item.trim()) return item.trim();
+      if (item && typeof item === "object") {
+        const link = item.url || item.link;
+        if (typeof link === "string" && link.trim()) return link.trim();
+      }
+    }
+  }
+  return null;
 }
 
 interface SerperPlacesResponse {
@@ -125,7 +150,7 @@ export async function POST(request: NextRequest) {
   const query = `${niche} em ${city}`;
   let serperRes: Response;
   try {
-    serperRes = await fetch("https://google.serper.dev/places", {
+    serperRes = await fetch("https://google.serper.dev/maps", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -167,7 +192,7 @@ export async function POST(request: NextRequest) {
   await db.insert(apiUsage).values({
     id: randomUUID(),
     month: getCurrentMonthKey(),
-    endpoint: "serper_places",
+    endpoint: "serper_maps",
     query: `${query} (p.${page})`,
     resultsCount: rawPlaces.length,
     estimatedCostUsd: isOverFreeTier ? ESTIMATED_COST_PER_REQUEST_USD : 0,
@@ -177,7 +202,7 @@ export async function POST(request: NextRequest) {
   const mapped = rawPlaces
     .filter((p) => Boolean(p.title?.trim()))
     .map((p) => {
-      const classified = classifyWebPresence(p.website);
+      const classified = classifyWebPresence(extractCandidateWebsite(p));
       const mapsUrl = p.cid
         ? `https://www.google.com/maps?cid=${encodeURIComponent(p.cid)}`
         : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(

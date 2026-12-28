@@ -43,6 +43,8 @@ export function LeadDrawer({
   onNotify,
 }: LeadDrawerProps) {
   const [notes, setNotes] = useState("");
+  const [websiteInput, setWebsiteInput] = useState("");
+  const [savingWebsite, setSavingWebsite] = useState(false);
   const [newLogNote, setNewLogNote] = useState("");
   const [history, setHistory] = useState<LeadHistoryRow[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -53,6 +55,7 @@ export function LeadDrawer({
   useEffect(() => {
     if (!lead) return;
     setNotes(lead.notes || "");
+    setWebsiteInput(lead.website || "");
     setNewLogNote("");
     setConfirmDelete(false);
     setLoadingHistory(true);
@@ -97,6 +100,27 @@ export function LeadDrawer({
       onUpdated(data.lead);
       setHistory(data.history);
       onNotify("Status atualizado!");
+    }
+  }
+
+  async function handleSaveWebsite() {
+    if (!lead) return;
+    setSavingWebsite(true);
+    try {
+      const res = await fetch(`/api/leads/${lead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ website: websiteInput.trim() || null }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { lead: LeadRow; history: LeadHistoryRow[] };
+        onUpdated(data.lead);
+        setWebsiteInput(data.lead.website || "");
+        setHistory(data.history);
+        onNotify("Site/Instagram atualizado e reclassificado!");
+      }
+    } finally {
+      setSavingWebsite(false);
     }
   }
 
@@ -293,6 +317,30 @@ export function LeadDrawer({
                 Ver no Google Maps
               </a>
             )}
+          </div>
+          <div className="pt-2 border-t border-[#14181F]/15 space-y-1.5">
+            <label className="block text-[11px] font-extrabold uppercase text-[#4B5563]">
+              Site ou Instagram (atualiza o selo automaticamente)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={websiteInput}
+                onChange={(e) => setWebsiteInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSaveWebsite();
+                }}
+                placeholder="https://instagram.com/... ou site"
+                className="sticker-input flex-1 px-2.5 py-1.5 text-xs font-medium"
+              />
+              <button
+                onClick={handleSaveWebsite}
+                disabled={savingWebsite}
+                className="sticker-btn px-3 py-1.5 rounded-lg bg-[#FFB800] text-xs font-extrabold cursor-pointer"
+              >
+                {savingWebsite ? "..." : "Salvar"}
+              </button>
+            </div>
           </div>
         </div>
 
