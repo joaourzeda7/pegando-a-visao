@@ -14,6 +14,7 @@ const searchSchema = z.object({
   niche: z.string().trim().min(2, "Informe o nicho.").max(80),
   city: z.string().trim().min(2, "Informe a cidade ou bairro.").max(100),
   page: z.number().int().min(1).max(20).optional(),
+  ll: z.string().trim().max(80).optional(),
   demo: z.boolean().optional(),
 });
 
@@ -21,6 +22,8 @@ interface SerperPlaceResult {
   position?: number;
   title?: string;
   address?: string;
+  latitude?: number;
+  longitude?: number;
   phoneNumber?: string;
   website?: string;
   url?: string;
@@ -57,8 +60,30 @@ function extractCandidateWebsite(p: SerperPlaceResult): string | null {
 
 interface SerperPlacesResponse {
   places?: SerperPlaceResult[];
+  searchParameters?: { ll?: string };
+  ll?: string;
   message?: string;
   statusCode?: number;
+}
+
+function resolveMapsLl(
+  rawPlaces: SerperPlaceResult[],
+  fallbackLl?: string | null
+): string | null {
+  if (fallbackLl && fallbackLl.startsWith("@")) return fallbackLl;
+  const coords = rawPlaces.filter(
+    (p) =>
+      typeof p.latitude === "number" &&
+      Number.isFinite(p.latitude) &&
+      typeof p.longitude === "number" &&
+      Number.isFinite(p.longitude)
+  );
+  if (coords.length === 0) return null;
+  const avgLat =
+    coords.reduce((sum, p) => sum + (p.latitude as number), 0) / coords.length;
+  const avgLng =
+    coords.reduce((sum, p) => sum + (p.longitude as number), 0) / coords.length;
+  return `@${avgLat.toFixed(6)},${avgLng.toFixed(6)},13z`;
 }
 
 function buildPlaceId(p: SerperPlaceResult, city: string): string {
@@ -91,7 +116,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { niche, city, demo } = parsed.data;
+  const { niche, city, demo, ll } = parsed.data;
   const page = parsed.data.page ?? 1;
   const db = await ensureDbInitialized();
 
@@ -148,6 +173,16 @@ export async function POST(request: NextRequest) {
   }
 
   const query = `${niche} em ${city}`;
+  const serperPayload: Record<string, unknown> = {
+    q: query,
+    gl: "br",
+    hl: "pt-br",
+    page,
+  };
+  if (ll && ll.startsWith("@")) {
+    serperPayload.ll = ll;
+  }
+
   let serperRes: Response;
   try {
     serperRes = await fetch("https://google.serper.dev/maps", {
@@ -156,12 +191,7 @@ export async function POST(request: NextRequest) {
         "Content-Type": "application/json",
         "X-API-KEY": apiKey,
       },
-      body: JSON.stringify({
-        q: query,
-        gl: "br",
-        hl: "pt-br",
-        page,
-      }),
+      body: JSON.stringify(serperPayload),
       cache: "no-store",
     });
   } catch (err) {
@@ -242,10 +272,15 @@ export async function POST(request: NextRequest) {
   }));
 
   const quota = await getQuotaSummary();
+  const resolvedLl = resolveMapsLl(
+    rawPlaces,
+    ll || data.searchParameters?.ll || data.ll
+  );
 
   return NextResponse.json({
     places: results,
-    nextPage: rawPlaces.length >= 10 && page < 10 ? page + 1 : null,
+    nextPage: rawPlaces.length >= 10 && page < 10 && resolvedLl ? page + 1 : null,
+    ll: resolvedLl,
     isDemo: false,
     quota,
   });

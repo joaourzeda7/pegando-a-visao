@@ -52,6 +52,7 @@ export function GarimpoTab({
   const [city, setCity] = useState("");
   const [results, setResults] = useState<GarimpoPlace[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
+  const [searchLl, setSearchLl] = useState<string | null>(null);
   const [isDemoResults, setIsDemoResults] = useState(false);
   const [filter, setFilter] = useState<FilterMode>("all");
   const [loading, setLoading] = useState(false);
@@ -84,6 +85,7 @@ export function GarimpoTab({
           niche: cleanNiche,
           city: cleanCity,
           page: options.page ?? 1,
+          ll: isAppend ? searchLl || undefined : undefined,
           demo: options.demo,
         }),
       });
@@ -91,6 +93,7 @@ export function GarimpoTab({
       const data = (await res.json().catch(() => ({}))) as {
         places?: GarimpoPlace[];
         nextPage?: number | null;
+        ll?: string | null;
         isDemo?: boolean;
         quota?: QuotaSummary;
         error?: string;
@@ -108,6 +111,11 @@ export function GarimpoTab({
       const incoming = data.places || [];
       setIsDemoResults(Boolean(data.isDemo));
       setNextPage(data.nextPage || null);
+      if (data.ll) {
+        setSearchLl(data.ll);
+      } else if (!isAppend) {
+        setSearchLl(null);
+      }
 
       if (isAppend) {
         setResults((prev) => {
@@ -303,6 +311,7 @@ export function GarimpoTab({
                       setResults(d.places || []);
                       setIsDemoResults(true);
                       setNextPage(null);
+                      setSearchLl(null);
                       setError(null);
                       if (d.quota) onQuotaUpdated(d.quota);
                       onNotify("Modo Demo carregado (custo zero de API)!");
