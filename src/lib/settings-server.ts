@@ -243,6 +243,45 @@ export async function ensureDefaultAgentRules(): Promise<void> {
     }
   }
 
+  // Ensure portfolio & pricing rules clarify that the preview is 100% free
+  const priceRuleOld = existing.find(
+    (r) =>
+      r.title.toLowerCase().includes("perguntou preço") &&
+      !r.responseGuide.includes("100% gratuita")
+  );
+  if (priceRuleOld) {
+    const priceSeed = DEFAULT_AGENT_RULES.find((r) =>
+      r.title.toLowerCase().includes("perguntou preço")
+    );
+    if (priceSeed) {
+      await db
+        .update(agentRules)
+        .set({
+          triggerIntent: priceSeed.triggerIntent,
+          responseGuide: priceSeed.responseGuide,
+          updatedAt: now,
+        })
+        .where(eq(agentRules.id, priceRuleOld.id));
+    }
+  }
+
+  const portfolioRuleOld = existing.find(
+    (r) =>
+      r.title.toLowerCase().includes("portfólio") &&
+      !r.responseGuide.includes("gratuita")
+  );
+  if (portfolioRuleOld) {
+    const portfolioSeed = DEFAULT_AGENT_RULES.find((r) =>
+      r.title.toLowerCase().includes("portfólio")
+    );
+    if (portfolioSeed) {
+      await db
+        .update(agentRules)
+        .set({ responseGuide: portfolioSeed.responseGuide, updatedAt: now })
+        .where(eq(agentRules.id, portfolioRuleOld.id));
+    }
+  }
+
   if (migratedRow?.value === "1") return;
 
   const byTitleLower = new Map(

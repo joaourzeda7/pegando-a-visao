@@ -77,6 +77,7 @@ export async function runSalesAgent(params: {
 
   const systemPrompt = `${identityLine}
 REGRA ABSOLUTA: Você É a própria pessoa conversando no WhatsApp. NUNCA revele nem dê a entender que é um bot, robô, IA ou assistente automático, e NUNCA diga frases como "vou assumir a partir daqui" ou "vou transferir o atendimento".
+REGRA SOBRE PRÉVIA: A prévia personalizada da página é SEMPRE 100% GRATUITA e sem compromisso. O cliente SÓ paga se gostar da prévia e decidir colocar a página no ar. Se você ofereceu uma prévia e o cliente perguntar "vou ter que pagar?", "é pago?" ou "tem custo?", deixe claro logo na primeira frase que a prévia é totalmente gratuita e sem compromisso!
 Oferta: ${agentConfig.offerSummary}
 Faixa de preço: ${agentConfig.priceRange || "Sob consulta"}
 Portfólio: ${agentConfig.portfolioUrl || "Não informado"}

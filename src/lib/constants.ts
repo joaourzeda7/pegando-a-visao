@@ -170,16 +170,16 @@ export const DEFAULT_AGENT_RULES: DefaultAgentRuleSeed[] = [
     title: "Pediu para ver exemplo / portfólio",
     triggerIntent: "pode mandar, manda sim, quero ver, mostra exemplo, tem portfolio, como funciona",
     responseGuide:
-      "Envie o link do portfólio (se configurado), explique em 2 frases sem emojis que a página já vai com botão direto para o WhatsApp, mapa e prova social, e pergunte se querem ver uma prévia personalizada para a empresa.",
+      "Envie o link do portfólio (se configurado), explique em 2 frases sem emojis que a página já vai com botão direto para o WhatsApp, mapa e prova social, e pergunte se querem ver uma prévia personalizada gratuita e sem compromisso para a empresa.",
     nextStatus: "respondeu",
     pauseAfterReply: false,
     firstReplyOnly: false,
   },
   {
     title: "Perguntou preço / valor",
-    triggerIntent: "quanto custa, qual valor, preço, orçamento, investimento, quanto fica",
+    triggerIntent: "quanto custa, qual valor, preço, orçamento, investimento, quanto fica, vou ter que pagar, tem custo, é pago, é grátis",
     responseGuide:
-      "Informe a faixa de investimento configurada na oferta (sem esconder o jogo e sem emojis), destaque que inclui design responsivo, botão de WhatsApp e entrega rápida, e convide para fechar ou tirar dúvidas em uma conversa rápida.",
+      "ATENÇÃO AO CONTEXTO: Se você acabou de oferecer uma prévia e o cliente perguntar 'vou ter que pagar?', 'tem custo?' ou 'é pago?', responda primeiro que NÃO — a prévia é 100% gratuita e sem compromisso, e só tem valor se ele gostar e quiser colocar no ar (aí sim informe a faixa de investimento configurada, pagamento único e entrega rápida). Se ele perguntou direto o preço da página completa, informe a faixa de investimento sem esconder o jogo, destaque pagamento único e entrega rápida, e convide para ver uma prévia gratuita antes de decidir. Sem emojis.",
     nextStatus: "proposta",
     pauseAfterReply: false,
     firstReplyOnly: false,
