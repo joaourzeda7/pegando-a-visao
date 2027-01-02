@@ -60,9 +60,9 @@ export async function POST(request: NextRequest) {
     (l) => l.phone && phoneMatchSuffix(l.phone) === suffix
   );
 
-  // CRITICAL SAFETY GUARD: Ignore any WhatsApp contact that is NOT already a lead in your CRM.
-  // This prevents the agent from ever replying to personal contacts (friends, family, etc.).
-  if (!lead) {
+  // CRITICAL SAFETY GUARD: Ignore any WhatsApp contact that is NOT already a prospected lead in your CRM.
+  // Also ignore any legacy auto-created inbound contacts (placeId starting with "wa_").
+  if (!lead || lead.placeId.startsWith("wa_")) {
     return NextResponse.json({
       ok: true,
       ignored: "not_in_crm",
