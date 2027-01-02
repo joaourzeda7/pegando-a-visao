@@ -6,6 +6,7 @@ import {
   Copy,
   MessageSquare,
   PauseCircle,
+  Pencil,
   PlayCircle,
   Plus,
   QrCode,
@@ -79,6 +80,15 @@ export function WhatsappAgentTab({
   const [newRuleStatus, setNewRuleStatus] = useState<string>("respondeu");
   const [newRulePause, setNewRulePause] = useState(false);
   const [addingRule, setAddingRule] = useState(false);
+
+  // Edit rule form
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [editRuleTitle, setEditRuleTitle] = useState("");
+  const [editRuleTrigger, setEditRuleTrigger] = useState("");
+  const [editRuleGuide, setEditRuleGuide] = useState("");
+  const [editRuleStatus, setEditRuleStatus] = useState<string>("");
+  const [editRulePause, setEditRulePause] = useState(false);
+  const [savingRuleEdit, setSavingRuleEdit] = useState(false);
 
   // Simulator
   const [simInput, setSimInput] = useState("");
@@ -607,7 +617,109 @@ export function WhatsappAgentTab({
             </div>
 
             <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-              {rules.map((rule) => (
+              {rules.map((rule) => {
+                const isEditing = editingRuleId === rule.id;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={rule.id}
+                      className="sticker-card-sm p-3.5 bg-[#FFF2CC]/50 space-y-2.5"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          value={editRuleTitle}
+                          onChange={(e) => setEditRuleTitle(e.target.value)}
+                          placeholder="Nome do cenário"
+                          className="px-2.5 py-1.5 rounded-xl border-2 border-[#14181F] bg-white text-xs font-semibold"
+                        />
+                        <input
+                          value={editRuleTrigger}
+                          onChange={(e) => setEditRuleTrigger(e.target.value)}
+                          placeholder="Gatilhos separados por vírgula"
+                          className="px-2.5 py-1.5 rounded-xl border-2 border-[#14181F] bg-white text-xs font-semibold"
+                        />
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={editRuleGuide}
+                        onChange={(e) => setEditRuleGuide(e.target.value)}
+                        placeholder="Como o agente deve responder..."
+                        className="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#14181F] bg-white text-xs font-semibold"
+                      />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <select
+                            value={editRuleStatus}
+                            onChange={(e) => setEditRuleStatus(e.target.value)}
+                            className="px-2.5 py-1 rounded-xl border-2 border-[#14181F] bg-white text-xs font-bold"
+                          >
+                            <option value="">Manter status atual</option>
+                            {CRM_STATUSES.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                Mover para: {s.label}
+                              </option>
+                            ))}
+                          </select>
+                          <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editRulePause}
+                              onChange={(e) => setEditRulePause(e.target.checked)}
+                            />
+                            Pausar IA após responder
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => setEditingRuleId(null)}
+                            className="sticker-btn px-3 py-1 rounded-xl bg-white text-xs font-bold cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            disabled={savingRuleEdit}
+                            onClick={async () => {
+                              if (!editRuleTitle.trim() || !editRuleTrigger.trim() || !editRuleGuide.trim()) {
+                                onNotify("Preencha título, gatilho e resposta.");
+                                return;
+                              }
+                              setSavingRuleEdit(true);
+                              try {
+                                const res = await fetch("/api/agent/rules", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    id: rule.id,
+                                    title: editRuleTitle.trim(),
+                                    triggerIntent: editRuleTrigger.trim(),
+                                    responseGuide: editRuleGuide.trim(),
+                                    nextStatus: editRuleStatus ? (editRuleStatus as LeadStatus) : null,
+                                    pauseAfterReply: editRulePause,
+                                  }),
+                                });
+                                if (res.ok) {
+                                  const data = (await res.json()) as { rule: AgentRuleRow };
+                                  setRules((prev) =>
+                                    prev.map((r) => (r.id === rule.id ? data.rule : r))
+                                  );
+                                  setEditingRuleId(null);
+                                  onNotify("Regra atualizada!");
+                                }
+                              } finally {
+                                setSavingRuleEdit(false);
+                              }
+                            }}
+                            className="sticker-btn px-3 py-1 rounded-xl bg-[#00C27A] text-xs font-extrabold cursor-pointer"
+                          >
+                            {savingRuleEdit ? "Salvando..." : "Salvar"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
                 <div
                   key={rule.id}
                   className={`sticker-card-sm p-3.5 space-y-1.5 ${
@@ -634,6 +746,20 @@ export function WhatsappAgentTab({
                         {rule.enabled === 1 ? "Ativa" : "Desativada"}
                       </button>
                       <button
+                        onClick={() => {
+                          setEditingRuleId(rule.id);
+                          setEditRuleTitle(rule.title);
+                          setEditRuleTrigger(rule.triggerIntent);
+                          setEditRuleGuide(rule.responseGuide);
+                          setEditRuleStatus(rule.nextStatus || "");
+                          setEditRulePause(rule.pauseAfterReply === 1);
+                        }}
+                        className="p-1 text-[#14181F] hover:bg-[#FFF2CC] rounded-lg cursor-pointer"
+                        title="Editar regra"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={() => handleDeleteRule(rule.id)}
                         className="p-1 text-[#FF5A26] hover:bg-[#FFE4DA] rounded-lg cursor-pointer"
                         title="Excluir regra"
@@ -649,7 +775,8 @@ export function WhatsappAgentTab({
                     {rule.responseGuide}
                   </p>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Add New Rule */}
