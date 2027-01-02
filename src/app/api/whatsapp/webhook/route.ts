@@ -161,6 +161,7 @@ export async function POST(request: NextRequest) {
     lead,
     history,
     incomingMessage: msg.text,
+    isFirstLeadReply: history.filter((m) => m.direction === "inbound").length <= 1,
   });
 
   const sendRes = await sendWhatsappText(

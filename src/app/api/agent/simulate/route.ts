@@ -12,6 +12,8 @@ const simulateSchema = z.object({
   leadName: z.string().trim().max(120).optional(),
   leadNiche: z.string().trim().max(100).optional(),
   leadCity: z.string().trim().max(100).optional(),
+  webPresenceLabel: z.string().trim().max(80).optional(),
+  aiPaused: z.boolean().optional(),
   history: z
     .array(
       z.object({
@@ -43,6 +45,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (parsed.data.aiPaused) {
+    return NextResponse.json({ paused: true, result: null });
+  }
+
   const db = await ensureDbInitialized();
   await ensureDefaultAgentRules();
   const [settings, rules] = await Promise.all([
@@ -50,19 +56,24 @@ export async function POST(request: NextRequest) {
     db.select().from(agentRules).orderBy(asc(agentRules.priority)),
   ]);
 
+  const history = parsed.data.history || [];
+  const isFirstLeadReply =
+    history.filter((m) => m.direction === "inbound").length === 0;
+
   const result = await runSalesAgent({
     agentConfig: settings.agent,
     rules,
     lead: {
-      name: parsed.data.leadName || "Barbearia do Zé",
-      niche: parsed.data.leadNiche || "Barbearia",
-      city: parsed.data.leadCity || "Goiânia",
-      webPresenceLabel: "Sem site",
+      name: parsed.data.leadName?.trim() || "Barbearia do Zé",
+      niche: parsed.data.leadNiche?.trim() || "Barbearia",
+      city: parsed.data.leadCity?.trim() || "Goiânia",
+      webPresenceLabel: parsed.data.webPresenceLabel?.trim() || "Sem site",
       status: "abordado",
     },
-    history: parsed.data.history || [],
+    history,
     incomingMessage: parsed.data.message,
+    isFirstLeadReply,
   });
 
-  return NextResponse.json({ result });
+  return NextResponse.json({ paused: false, result });
 }

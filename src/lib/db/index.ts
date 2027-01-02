@@ -124,12 +124,20 @@ export async function ensureDbInitialized(): Promise<LibSQLDatabase<typeof schem
           response_guide TEXT NOT NULL,
           next_status TEXT,
           pause_after_reply INTEGER NOT NULL DEFAULT 0,
+          first_reply_only INTEGER NOT NULL DEFAULT 0,
           priority INTEGER NOT NULL DEFAULT 0,
           enabled INTEGER NOT NULL DEFAULT 1,
           created_at INTEGER NOT NULL,
           updated_at INTEGER NOT NULL
         );
       `);
+      try {
+        await client.execute(
+          "ALTER TABLE agent_rules ADD COLUMN first_reply_only INTEGER NOT NULL DEFAULT 0;"
+        );
+      } catch {
+        // Column already exists
+      }
       await client.execute(`
         CREATE TABLE IF NOT EXISTS outreach_queue (
           id TEXT PRIMARY KEY,

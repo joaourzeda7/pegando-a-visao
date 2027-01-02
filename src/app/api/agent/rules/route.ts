@@ -19,13 +19,14 @@ export async function GET() {
 
 const createRuleSchema = z.object({
   title: z.string().trim().min(2).max(120),
-  triggerIntent: z.string().trim().min(2).max(400),
-  responseGuide: z.string().trim().min(3).max(1500),
+  triggerIntent: z.string().trim().min(2).max(600),
+  responseGuide: z.string().trim().min(3).max(2000),
   nextStatus: z
     .enum(["novo", "abordado", "respondeu", "proposta", "fechado", "perdido"])
     .nullable()
     .optional(),
   pauseAfterReply: z.boolean().optional(),
+  firstReplyOnly: z.boolean().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest) {
     responseGuide: parsed.data.responseGuide,
     nextStatus: parsed.data.nextStatus ?? null,
     pauseAfterReply: parsed.data.pauseAfterReply ? 1 : 0,
+    firstReplyOnly: parsed.data.firstReplyOnly ? 1 : 0,
     priority: existing.length + 1,
     enabled: 1,
     createdAt: now,
@@ -68,18 +70,25 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ rule: row }, { status: 201 });
 }
 
-const patchRuleSchema = z.object({
-  id: z.string().min(1),
-  title: z.string().trim().min(2).max(120).optional(),
-  triggerIntent: z.string().trim().min(2).max(400).optional(),
-  responseGuide: z.string().trim().min(3).max(1500).optional(),
-  nextStatus: z
-    .enum(["novo", "abordado", "respondeu", "proposta", "fechado", "perdido"])
-    .nullable()
-    .optional(),
-  pauseAfterReply: z.boolean().optional(),
-  enabled: z.boolean().optional(),
-});
+const patchRuleSchema = z.union([
+  z.object({
+    reorderIds: z.array(z.string().min(1)).min(1),
+  }),
+  z.object({
+    id: z.string().min(1),
+    title: z.string().trim().min(2).max(120).optional(),
+    triggerIntent: z.string().trim().min(2).max(600).optional(),
+    responseGuide: z.string().trim().min(3).max(2000).optional(),
+    nextStatus: z
+      .enum(["novo", "abordado", "respondeu", "proposta", "fechado", "perdido"])
+      .nullable()
+      .optional(),
+    pauseAfterReply: z.boolean().optional(),
+    firstReplyOnly: z.boolean().optional(),
+    priority: z.number().int().min(0).max(1000).optional(),
+    enabled: z.boolean().optional(),
+  }),
+]);
 
 export async function PATCH(request: NextRequest) {
   if (!(await isAuthenticatedServer())) {
@@ -101,6 +110,19 @@ export async function PATCH(request: NextRequest) {
   }
 
   const db = await ensureDbInitialized();
+
+  if ("reorderIds" in parsed.data) {
+    const now = Date.now();
+    for (let i = 0; i < parsed.data.reorderIds.length; i++) {
+      await db
+        .update(agentRules)
+        .set({ priority: i + 1, updatedAt: now })
+        .where(eq(agentRules.id, parsed.data.reorderIds[i]));
+    }
+    const rules = await db.select().from(agentRules).orderBy(asc(agentRules.priority));
+    return NextResponse.json({ rules });
+  }
+
   const updates: Partial<typeof agentRules.$inferInsert> = {
     updatedAt: Date.now(),
   };
@@ -113,6 +135,9 @@ export async function PATCH(request: NextRequest) {
     updates.nextStatus = parsed.data.nextStatus;
   if (parsed.data.pauseAfterReply !== undefined)
     updates.pauseAfterReply = parsed.data.pauseAfterReply ? 1 : 0;
+  if (parsed.data.firstReplyOnly !== undefined)
+    updates.firstReplyOnly = parsed.data.firstReplyOnly ? 1 : 0;
+  if (parsed.data.priority !== undefined) updates.priority = parsed.data.priority;
   if (parsed.data.enabled !== undefined)
     updates.enabled = parsed.data.enabled ? 1 : 0;
 

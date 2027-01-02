@@ -78,9 +78,18 @@ export async function runSalesAgent(params: {
   lead: Partial<LeadRow>;
   history: Array<Pick<WhatsappMessageRow, "direction" | "sender" | "content">>;
   incomingMessage: string;
+  isFirstLeadReply?: boolean;
 }): Promise<AgentReplyOutput> {
   const { agentConfig, rules, lead, history, incomingMessage } = params;
-  const activeRules = rules.filter((r) => r.enabled === 1);
+  const isFirstLeadReply =
+    params.isFirstLeadReply !== undefined
+      ? params.isFirstLeadReply
+      : history.filter((m) => m.direction === "inbound").length === 0;
+
+  const activeRules = rules
+    .filter((r) => r.enabled === 1)
+    .filter((r) => (r.firstReplyOnly === 1 ? isFirstLeadReply : true))
+    .sort((a, b) => a.priority - b.priority);
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!geminiKey) {
@@ -126,8 +135,10 @@ Dados do Lead atual:
 - Presença Web: ${lead.webPresenceLabel || "Sem site"}
 - Status atual no CRM: ${lead.status || "novo"}
 
-Playbook de Respostas Treinadas (use a regra que melhor combina com a intenção do cliente):
+Playbook de Respostas Treinadas (em ORDEM DE PRIORIDADE — [1] tem a maior prioridade. Se o cliente misturar recusa/desinteresse/objeção com outra pergunta, ex: "não quero agora, mas quanto custa?", PRIORIZE SEMPRE a regra de recusa/objeção/opt-out de maior prioridade. Respeite rigorosamente as regras de tom de voz, incluindo não usar emojis quando solicitado):
 ${rulesPrompt || "Nenhuma regra específica cadastrada."}
+
+Turno atual da conversa: ${isFirstLeadReply ? "1ª resposta do lead" : "Continuação da conversa (2ª resposta ou mais)"}
 
 Histórico recente da conversa:
 ${historyText || "(Início de conversa)"}

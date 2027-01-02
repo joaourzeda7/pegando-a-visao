@@ -118,10 +118,10 @@ export function DashboardClient({
     <div className="min-h-screen flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 bg-[#FAF6EE]/95 backdrop-blur border-b-[2.5px] border-[#14181F]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
           {/* Brand */}
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl overflow-hidden border-2 border-[#14181F] shadow-[2px_2px_0px_#14181F] shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="w-10 h-10 rounded-xl overflow-hidden border-2 border-[#14181F] shadow-[2px_2px_0px_#14181F] shrink-0">
               <img
                 src="/brand/icon.jpg"
                 alt="Ícone Pegando a visão"
@@ -130,39 +130,39 @@ export function DashboardClient({
             </div>
             <div>
               <h1
-                className="text-lg sm:text-xl font-extrabold leading-none tracking-tight"
+                className="text-base sm:text-lg font-extrabold leading-none tracking-tight whitespace-nowrap"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Pegando a visão
               </h1>
-              <p className="text-[11px] font-bold text-[#4B5563]">
+              <p className="text-[11px] font-bold text-[#4B5563] whitespace-nowrap">
                 Garimpo de comércios & CRM
               </p>
             </div>
           </div>
 
           {/* Primary Tabs */}
-          <nav className="flex items-center gap-2 order-3 sm:order-2 w-full sm:w-auto">
+          <nav className="flex items-center gap-1.5 sm:gap-2 order-3 lg:order-2 w-full lg:w-auto overflow-x-auto">
             <button
               onClick={() => setActiveTab("garimpo")}
-              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+              className={`sticker-btn flex-1 lg:flex-none px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === "garimpo"
                   ? "bg-[#FFB800] text-[#14181F]"
                   : "bg-white text-[#14181F]"
               }`}
             >
-              <Binoculars className="w-4 h-4" />
+              <Binoculars className="w-4 h-4 shrink-0" />
               Garimpo
             </button>
             <button
               onClick={() => setActiveTab("crm")}
-              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+              className={`sticker-btn flex-1 lg:flex-none px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === "crm"
                   ? "bg-[#FFB800] text-[#14181F]"
                   : "bg-white text-[#14181F]"
               }`}
             >
-              <Briefcase className="w-4 h-4" />
+              <Briefcase className="w-4 h-4 shrink-0" />
               CRM
               <span className="px-1.5 py-0.5 rounded-full bg-[#14181F] text-[#FFB800] text-[10px] font-extrabold leading-none">
                 {leads.length}
@@ -170,43 +170,43 @@ export function DashboardClient({
             </button>
             <button
               onClick={() => setActiveTab("disparos")}
-              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+              className={`sticker-btn flex-1 lg:flex-none px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === "disparos"
                   ? "bg-[#FFB800] text-[#14181F]"
                   : "bg-white text-[#14181F]"
               }`}
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4 shrink-0" />
               Disparos
             </button>
             <button
               onClick={() => setActiveTab("whatsapp")}
-              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+              className={`sticker-btn flex-1 lg:flex-none px-3 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 activeTab === "whatsapp"
                   ? "bg-[#FFB800] text-[#14181F]"
                   : "bg-white text-[#14181F]"
               }`}
             >
-              <Bot className="w-4 h-4" />
+              <Bot className="w-4 h-4 shrink-0" />
               WhatsApp & IA
             </button>
           </nav>
 
           {/* Right controls: Quota Pill + Settings + Logout */}
-          <div className="flex items-center gap-2 order-2 sm:order-3">
+          <div className="flex items-center gap-2 order-2 lg:order-3 shrink-0">
             <button
               onClick={() => setSettingsOpen(true)}
               title="Ver uso da API e configurações"
-              className={`sticker-btn px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${
+              className={`sticker-btn px-2.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
                 nearQuota ? "bg-[#FFE4DA]" : "bg-white"
               }`}
             >
               <Gauge
-                className={`w-4 h-4 ${
+                className={`w-4 h-4 shrink-0 ${
                   nearQuota ? "text-[#FF5A26]" : "text-[#00C27A]"
                 }`}
               />
-              <span className="hidden md:inline">API:</span>
+              <span className="hidden xl:inline">API:</span>
               <span>
                 {quota.requestsThisMonth}/{quota.freeQuota}
               </span>

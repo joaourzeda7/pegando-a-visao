@@ -93,7 +93,7 @@ export const DEFAULT_TEMPLATE_VARIATIONS: string[] = [
 ];
 
 export const DEFAULT_FOLLOWUP_TEMPLATES: Record<1 | 2 | 3, string> = {
-  1: `Oi! Passando só pra saber se você chegou a ver minha mensagem sobre a página da *{{nome}}*. Se quiser, te mando um modelo pronto de {{nicho}} pra você dar uma olhada sem compromisso!`,
+  1: `Oi! Te mandei um oi ontem mas acabei não explicando o motivo — vi o perfil da *{{nome}}* aqui em {{cidade}} e notei uma oportunidade pra vocês captarem mais clientes de {{nicho}} pelo Google e Instagram direto no WhatsApp. Faz sentido te mostrar rapidinho como funciona?`,
   2: `Olá! Tudo bem? Fiz um rascunho mental aqui de como a *{{nome}}* poderia aparecer melhor no Google em {{cidade}} e captar mais clientes direto no WhatsApp. Posso te enviar a ideia?`,
   3: `Último toque por aqui! Caso não seja o momento para a *{{nome}}* investir em uma página nova, sem problemas. Fico à disposição se precisarem atrair mais clientes pelo Google e Instagram!`,
 };
@@ -104,39 +104,93 @@ export interface DefaultAgentRuleSeed {
   responseGuide: string;
   nextStatus: LeadStatus | null;
   pauseAfterReply: boolean;
+  firstReplyOnly?: boolean;
 }
 
 export const DEFAULT_AGENT_RULES: DefaultAgentRuleSeed[] = [
   {
+    title: "Sem interesse / pediu para parar",
+    triggerIntent: "não tenho interesse, não quero, obrigado não, para de mandar, sair",
+    responseGuide:
+      "Agradeça educadamente pelo tempo, deseje sucesso ao negócio e diga que não vai mais incomodar. Sem emojis.",
+    nextStatus: "perdido",
+    pauseAfterReply: true,
+    firstReplyOnly: false,
+  },
+  {
+    title: "respondeu a PRIMEIRA mensagem da conversa",
+    triggerIntent:
+      "oi, olá, ola, bom dia, boa tarde, boa noite, tudo bem, tudo ótimo, tudo otimo, tudo e você, tudo e vc, pois não, pois nao, diga, fala, opa, pode falar, pode dizer, beleza, blz, quem é, quem fala, em que posso ajudar, como posso ajudar, precisa de orçamento, o que seria, do que se trata",
+    responseGuide:
+      'A primeira mensagem enviada foi apenas um "oi, tudo bem?" para iniciar contato, então agora você deve começar a abordagem de prospecção de forma natural, direta e sem emojis.\n1. Só responda ao cumprimento se o lead tiver cumprimentado ou perguntado "tudo bem?" (ex: "Tudo ótimo por aqui!"). Se ele foi direto ao ponto (ex: "diga", "pois não", "o que seria?"), pule o cumprimento e vá direto para o passo 2.\n2. Se ele perguntou "em que posso ajudar?" ou achou que você é cliente, esclareça com simpatia logo na primeira frase (ex: "Opa, na verdade aqui é o João!").\n3. Apresente-se como João e diga em 1 ou 2 frases curtas que viu o perfil da empresa no Google/Instagram e cria landing pages rápidas para comércios locais receberem mais clientes direto no WhatsApp.\n4. Termine com 1 pergunta simples para abrir conversa (ex: se eles já têm alguma página própria hoje ou se atendem só pelo Instagram/WhatsApp). Nunca pergunte "como posso ajudar?".',
+    nextStatus: "respondeu",
+    pauseAfterReply: false,
+    firstReplyOnly: true,
+  },
+  {
+    title: "Quer avançar / fechar",
+    triggerIntent:
+      "vamos fechar, quero fazer, bora fazer, como fazemos, manda o pix, pode começar, quero contratar, fechou",
+    responseGuide:
+      "Confirme com entusiasmo e objetividade (sem emojis), diga que você mesmo vai assumir a partir daqui para pegar os dados/briefing da página e enviar os próximos passos do pagamento e entrega em até 3 dias.",
+    nextStatus: "proposta",
+    pauseAfterReply: true,
+    firstReplyOnly: false,
+  },
+  {
+    title: "Sem tempo / falar depois",
+    triggerIntent:
+      "agora não, estou ocupado, em reunião, na correria, depois falamos, semana que vem, mês que vem, outro dia, mais tarde",
+    responseGuide:
+      'Respeite o tempo do lead imediatamente, sem tentar vender nessa mensagem e sem emojis. Agradeça por avisar e sugira um momento específico para retomar em 1 linha (ex: "Sem problemas! Prefere que eu te dê um toque na terça pela manhã ou na quinta à tarde?").',
+    nextStatus: "respondeu",
+    pauseAfterReply: false,
+    firstReplyOnly: false,
+  },
+  {
+    title: "Achou caro / pediu desconto",
+    triggerIntent:
+      "tá caro, muito caro, caro, desconto, faz mais barato, parcela, sem grana, apertado, fora do orçamento",
+    responseGuide:
+      "Valide com educação sem baixar o preço de cara e sem emojis. Reforce que o valor a partir de R$ 297 é pagamento único (sem mensalidade obrigatória), com entrega em até 3 dias, e que basta 1 ou 2 clientes novos vindos do Google/WhatsApp para a página se pagar. Pergunte se o impedimento é o momento agora ou se faz sentido ver um exemplo antes de decidir.",
+    nextStatus: "proposta",
+    pauseAfterReply: false,
+    firstReplyOnly: false,
+  },
+  {
+    title: "Já tem site",
+    triggerIntent: "já tenho site, já temos site, temos site, já fizemos site, meu site",
+    responseGuide:
+      "Elogie a iniciativa de já terem site sem criticar o trabalho atual e sem emojis. Explique em 1 frase que o nosso foco é página rápida específica para conversão no WhatsApp (diferente de site institucional lento) e pergunte se hoje o site atual já traz contatos frequentes pelo Google e Instagram ou se está mais parado.",
+    nextStatus: "respondeu",
+    pauseAfterReply: false,
+    firstReplyOnly: false,
+  },
+  {
     title: "Pediu para ver exemplo / portfólio",
     triggerIntent: "pode mandar, manda sim, quero ver, mostra exemplo, tem portfolio, como funciona",
     responseGuide:
-      "Envie o link do portfólio (se configurado), explique em 2 frases que a página já vai com botão direto para o WhatsApp, mapa e prova social, e pergunte se querem ver uma prévia personalizada para a empresa.",
+      "Envie o link do portfólio (se configurado), explique em 2 frases sem emojis que a página já vai com botão direto para o WhatsApp, mapa e prova social, e pergunte se querem ver uma prévia personalizada para a empresa.",
     nextStatus: "respondeu",
     pauseAfterReply: false,
+    firstReplyOnly: false,
   },
   {
     title: "Perguntou preço / valor",
     triggerIntent: "quanto custa, qual valor, preço, orçamento, investimento, quanto fica",
     responseGuide:
-      "Informe a faixa de investimento configurada na oferta (sem esconder o jogo), destaque que inclui design responsivo, botão de WhatsApp e entrega rápida, e convide para fechar ou tirar dúvidas em uma conversa rápida.",
+      "Informe a faixa de investimento configurada na oferta (sem esconder o jogo e sem emojis), destaque que inclui design responsivo, botão de WhatsApp e entrega rápida, e convide para fechar ou tirar dúvidas em uma conversa rápida.",
     nextStatus: "proposta",
     pauseAfterReply: false,
+    firstReplyOnly: false,
   },
   {
     title: "Disse que já tem Instagram / não precisa de site",
     triggerIntent: "já tenho instagram, só uso insta, não preciso de site, já tenho",
     responseGuide:
-      "Valide que o Instagram é ótimo, mas explique que quem pesquisa no Google Maps ou clica em anúncio converte muito mais numa página direta e rápida do que caindo no feed. Pergunte se gostariam de testar uma prévia.",
+      "Valide que o Instagram é ótimo, sem emojis, mas explique que quem pesquisa no Google Maps ou clica em anúncio converte muito mais numa página direta e rápida do que caindo no feed. Pergunte se gostariam de testar uma prévia.",
     nextStatus: "respondeu",
     pauseAfterReply: false,
-  },
-  {
-    title: "Sem interesse / pediu para parar",
-    triggerIntent: "não tenho interesse, não quero, obrigado não, para de mandar, sair",
-    responseGuide:
-      "Agradeça educadamente pelo tempo, deseje sucesso ao negócio e diga que não vai mais incomodar.",
-    nextStatus: "perdido",
-    pauseAfterReply: true,
+    firstReplyOnly: false,
   },
 ];

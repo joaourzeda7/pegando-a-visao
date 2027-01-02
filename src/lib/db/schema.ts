@@ -68,6 +68,7 @@ export const agentRules = sqliteTable("agent_rules", {
   responseGuide: text("response_guide").notNull(),
   nextStatus: text("next_status"), // optional LeadStatus
   pauseAfterReply: integer("pause_after_reply").notNull().default(0),
+  firstReplyOnly: integer("first_reply_only").notNull().default(0),
   priority: integer("priority").notNull().default(0),
   enabled: integer("enabled").notNull().default(1),
   createdAt: integer("created_at").notNull(),

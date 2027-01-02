@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppSettingsData, QuotaSummary } from "@/lib/settings-server";
 import { renderWhatsAppMessage } from "@/lib/web-presence";
 
@@ -36,6 +36,15 @@ export function SettingsModal({
   const [newPreset, setNewPreset] = useState("");
   const [safeLimit, setSafeLimit] = useState(String(settings.monthlySafeLimit));
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 

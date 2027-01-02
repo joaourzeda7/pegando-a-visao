@@ -144,9 +144,16 @@ export async function getAppSettings(): Promise<AppSettingsData> {
   if (rawOutreach) {
     try {
       const parsed = JSON.parse(rawOutreach);
+      const oldD1Marker = "Passando só pra saber se você chegou a ver minha mensagem sobre a página";
+      const followUpD1 =
+        typeof parsed.followUpD1 === "string" &&
+        parsed.followUpD1.includes(oldD1Marker)
+          ? DEFAULT_FOLLOWUP_TEMPLATES[1]
+          : parsed.followUpD1 || DEFAULT_FOLLOWUP_TEMPLATES[1];
       outreach = {
         ...outreach,
         ...parsed,
+        followUpD1,
         templateVariations:
           Array.isArray(parsed.templateVariations) && parsed.templateVariations.length > 0
             ? parsed.templateVariations
@@ -170,12 +177,105 @@ export async function getAppSettings(): Promise<AppSettingsData> {
 
 export async function ensureDefaultAgentRules(): Promise<void> {
   const db = await ensureDbInitialized();
-  const existing = await db.select({ id: agentRules.id }).from(agentRules);
-  if (existing.length > 0) return;
-
+  const existing = await db.select().from(agentRules);
   const now = Date.now();
-  for (let i = 0; i < DEFAULT_AGENT_RULES.length; i++) {
-    const seed = DEFAULT_AGENT_RULES[i];
+
+  if (existing.length === 0) {
+    for (let i = 0; i < DEFAULT_AGENT_RULES.length; i++) {
+      const seed = DEFAULT_AGENT_RULES[i];
+      await db.insert(agentRules).values({
+        id: randomUUID(),
+        title: seed.title,
+        triggerIntent: seed.triggerIntent,
+        responseGuide: seed.responseGuide,
+        nextStatus: seed.nextStatus,
+        pauseAfterReply: seed.pauseAfterReply ? 1 : 0,
+        firstReplyOnly: seed.firstReplyOnly ? 1 : 0,
+        priority: i + 1,
+        enabled: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    await upsertSetting("rules_v2_migrated", "1");
+    return;
+  }
+
+  // One-time idempotent migration for existing databases
+  const [migratedRow] = await db
+    .select()
+    .from(appSettings)
+    .where(eq(appSettings.key, "rules_v2_migrated"))
+    .limit(1);
+  if (migratedRow?.value === "1") return;
+
+  const byTitleLower = new Map(
+    existing.map((r) => [r.title.trim().toLowerCase(), r])
+  );
+
+  // 1. Ensure opt-out rule has highest priority (priority 1)
+  const optOut = existing.find(
+    (r) =>
+      r.title.toLowerCase().includes("sem interesse") ||
+      r.title.toLowerCase().includes("parar")
+  );
+  if (optOut) {
+    await db
+      .update(agentRules)
+      .set({ priority: 1, pauseAfterReply: 1, updatedAt: now })
+      .where(eq(agentRules.id, optOut.id));
+  }
+
+  // 2. Update or insert "respondeu a PRIMEIRA mensagem da conversa" with firstReplyOnly=1 and priority 2
+  const firstReplySeed = DEFAULT_AGENT_RULES.find(
+    (r) => r.firstReplyOnly === true
+  );
+  if (firstReplySeed) {
+    const existingFirst = existing.find((r) =>
+      r.title.toLowerCase().includes("primeira mensagem")
+    );
+    if (existingFirst) {
+      await db
+        .update(agentRules)
+        .set({
+          triggerIntent: firstReplySeed.triggerIntent,
+          responseGuide: firstReplySeed.responseGuide,
+          nextStatus: firstReplySeed.nextStatus,
+          pauseAfterReply: 0,
+          firstReplyOnly: 1,
+          priority: 2,
+          updatedAt: now,
+        })
+        .where(eq(agentRules.id, existingFirst.id));
+    } else {
+      await db.insert(agentRules).values({
+        id: randomUUID(),
+        title: firstReplySeed.title,
+        triggerIntent: firstReplySeed.triggerIntent,
+        responseGuide: firstReplySeed.responseGuide,
+        nextStatus: firstReplySeed.nextStatus,
+        pauseAfterReply: 0,
+        firstReplyOnly: 1,
+        priority: 2,
+        enabled: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  // 3. Insert the 4 new rules if not present yet
+  const newTitles = [
+    "Quer avançar / fechar",
+    "Sem tempo / falar depois",
+    "Achou caro / pediu desconto",
+    "Já tem site",
+  ];
+  let nextPriority = Math.max(10, existing.length + 3);
+  for (const title of newTitles) {
+    if (byTitleLower.has(title.toLowerCase())) continue;
+    const seed = DEFAULT_AGENT_RULES.find((r) => r.title === title);
+    if (!seed) continue;
     await db.insert(agentRules).values({
       id: randomUUID(),
       title: seed.title,
@@ -183,12 +283,15 @@ export async function ensureDefaultAgentRules(): Promise<void> {
       responseGuide: seed.responseGuide,
       nextStatus: seed.nextStatus,
       pauseAfterReply: seed.pauseAfterReply ? 1 : 0,
-      priority: i + 1,
+      firstReplyOnly: seed.firstReplyOnly ? 1 : 0,
+      priority: seed.pauseAfterReply ? 3 : nextPriority++,
       enabled: 1,
       createdAt: now,
       updatedAt: now,
     });
   }
+
+  await upsertSetting("rules_v2_migrated", "1");
 }
 
 export async function upsertSetting(key: string, value: string): Promise<void> {

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  ArrowDown,
+  ArrowUp,
   Bot,
   CheckCircle2,
   Copy,
@@ -11,6 +13,7 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Save,
   Send,
   Sparkles,
@@ -18,7 +21,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CRM_STATUSES, type LeadStatus, type WhatsappProvider } from "@/lib/constants";
 import type {
   AgentRuleRow,
@@ -79,6 +82,7 @@ export function WhatsappAgentTab({
   const [newRuleGuide, setNewRuleGuide] = useState("");
   const [newRuleStatus, setNewRuleStatus] = useState<string>("respondeu");
   const [newRulePause, setNewRulePause] = useState(false);
+  const [newRuleFirstOnly, setNewRuleFirstOnly] = useState(false);
   const [addingRule, setAddingRule] = useState(false);
 
   // Edit rule form
@@ -88,17 +92,23 @@ export function WhatsappAgentTab({
   const [editRuleGuide, setEditRuleGuide] = useState("");
   const [editRuleStatus, setEditRuleStatus] = useState<string>("");
   const [editRulePause, setEditRulePause] = useState(false);
+  const [editRuleFirstOnly, setEditRuleFirstOnly] = useState(false);
   const [savingRuleEdit, setSavingRuleEdit] = useState(false);
 
   // Simulator
   const [simInput, setSimInput] = useState("");
   const [simLoading, setSimLoading] = useState(false);
-  const [simMessages, setSimMessages] = useState<SimMessage[]>([
-    {
-      role: "agent",
-      text: "Simulador pronto! Digite abaixo como se fosse um cliente respondendo sua abordagem no WhatsApp.",
-    },
-  ]);
+  const [simPaused, setSimPaused] = useState(false);
+  const [simLeadName, setSimLeadName] = useState("Barbearia do Zé");
+  const [simLeadNiche, setSimLeadNiche] = useState("Barbearia");
+  const [simLeadCity, setSimLeadCity] = useState("Goiânia");
+  const [simLeadPresence, setSimLeadPresence] = useState("Sem site");
+  const simScrollRef = useRef<HTMLDivElement | null>(null);
+  const initialSimGreeting: SimMessage = {
+    role: "agent",
+    text: "Simulador pronto! Digite abaixo como se fosse um cliente respondendo sua abordagem no WhatsApp.",
+  };
+  const [simMessages, setSimMessages] = useState<SimMessage[]>([initialSimGreeting]);
 
   // Inbox
   const [messages, setMessages] = useState<WhatsappMessageRow[]>([]);
@@ -225,6 +235,12 @@ export function WhatsappAgentTab({
     }
   }
 
+  useEffect(() => {
+    if (simScrollRef.current) {
+      simScrollRef.current.scrollTop = simScrollRef.current.scrollHeight;
+    }
+  }, [simMessages, simLoading]);
+
   async function handleAddRule() {
     if (!newRuleTitle.trim() || !newRuleTrigger.trim() || !newRuleGuide.trim()) {
       onNotify("Preencha título, gatilho e resposta da regra.");
@@ -241,6 +257,7 @@ export function WhatsappAgentTab({
           responseGuide: newRuleGuide,
           nextStatus: newRuleStatus ? (newRuleStatus as LeadStatus) : null,
           pauseAfterReply: newRulePause,
+          firstReplyOnly: newRuleFirstOnly,
         }),
       });
       if (res.ok) {
@@ -250,10 +267,29 @@ export function WhatsappAgentTab({
         setNewRuleTrigger("");
         setNewRuleGuide("");
         setNewRulePause(false);
+        setNewRuleFirstOnly(false);
         onNotify("Regra adicionada ao treinamento!");
       }
     } finally {
       setAddingRule(false);
+    }
+  }
+
+  async function handleMoveRule(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= rules.length) return;
+    const reordered = [...rules];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(target, 0, moved);
+    setRules(reordered);
+    const res = await fetch("/api/agent/rules", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reorderIds: reordered.map((r) => r.id) }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { rules?: AgentRuleRow[] };
+      if (data.rules) setRules(data.rules);
     }
   }
 
@@ -279,10 +315,25 @@ export function WhatsappAgentTab({
     }
   }
 
+  function handleResetSimulator() {
+    setSimMessages([initialSimGreeting]);
+    setSimPaused(false);
+    setSimInput("");
+  }
+
   async function handleSimulate() {
     const text = simInput.trim();
     if (!text) return;
+    if (simPaused) {
+      onNotify("IA pausada para este lead. Clique em Nova Conversa para testar novamente.");
+      return;
+    }
     setSimInput("");
+    const priorHistory = simMessages.slice(1).map((m) => ({
+      direction: m.role === "lead" ? ("inbound" as const) : ("outbound" as const),
+      sender: m.role,
+      content: m.text,
+    }));
     const nextHistory: SimMessage[] = [...simMessages, { role: "lead", text }];
     setSimMessages(nextHistory);
     setSimLoading(true);
@@ -292,15 +343,17 @@ export function WhatsappAgentTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: text,
-          history: nextHistory.slice(1).map((m) => ({
-            direction: m.role === "lead" ? "inbound" : "outbound",
-            sender: m.role,
-            content: m.text,
-          })),
+          leadName: simLeadName,
+          leadNiche: simLeadNiche,
+          leadCity: simLeadCity,
+          webPresenceLabel: simLeadPresence,
+          aiPaused: simPaused,
+          history: priorHistory,
         }),
       });
       if (res.ok) {
         const data = (await res.json()) as {
+          paused?: boolean;
           result: {
             reply: string;
             matchedRuleTitle: string | null;
@@ -308,9 +361,16 @@ export function WhatsappAgentTab({
             shouldPauseAgent: boolean;
             engine: string;
             fallbackReason?: string;
-          };
+          } | null;
         };
+        if (data.paused || !data.result) {
+          setSimPaused(true);
+          return;
+        }
         const r = data.result;
+        if (r.shouldPauseAgent) {
+          setSimPaused(true);
+        }
         const metaParts = [
           r.engine === "gemini"
             ? "Gemini IA"
@@ -619,8 +679,8 @@ export function WhatsappAgentTab({
               </p>
             </div>
 
-            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-              {rules.map((rule) => {
+            <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+              {rules.map((rule, ruleIdx) => {
                 const isEditing = editingRuleId === rule.id;
                 if (isEditing) {
                   return (
@@ -671,6 +731,14 @@ export function WhatsappAgentTab({
                             />
                             Pausar IA após responder
                           </label>
+                          <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editRuleFirstOnly}
+                              onChange={(e) => setEditRuleFirstOnly(e.target.checked)}
+                            />
+                            Apenas na 1ª resposta do lead
+                          </label>
                         </div>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -698,6 +766,7 @@ export function WhatsappAgentTab({
                                     responseGuide: editRuleGuide.trim(),
                                     nextStatus: editRuleStatus ? (editRuleStatus as LeadStatus) : null,
                                     pauseAfterReply: editRulePause,
+                                    firstReplyOnly: editRuleFirstOnly,
                                   }),
                                 });
                                 if (res.ok) {
@@ -729,9 +798,19 @@ export function WhatsappAgentTab({
                     rule.enabled === 1 ? "bg-white" : "bg-[#F3F4F6] opacity-70"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-extrabold">{rule.title}</span>
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="px-1.5 py-0.5 rounded bg-[#FAF6EE] border border-[#14181F] text-[10px] font-extrabold shrink-0">
+                        #{ruleIdx + 1}
+                      </span>
+                      <span className="text-sm font-extrabold truncate">{rule.title}</span>
+                    </div>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {rule.firstReplyOnly === 1 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#E0F2FE] border border-[#14181F] text-[10px] font-extrabold">
+                          1ª resposta
+                        </span>
+                      )}
                       {rule.nextStatus && (
                         <span className="px-2 py-0.5 rounded-full bg-[#FFF2CC] border border-[#14181F] text-[10px] font-extrabold">
                           Status → {rule.nextStatus}
@@ -742,6 +821,22 @@ export function WhatsappAgentTab({
                           Pausa IA
                         </span>
                       )}
+                      <button
+                        onClick={() => handleMoveRule(ruleIdx, -1)}
+                        disabled={ruleIdx === 0}
+                        className="p-1 text-[#14181F] hover:bg-[#FAF6EE] rounded-lg cursor-pointer disabled:opacity-30"
+                        title="Subir prioridade"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleMoveRule(ruleIdx, 1)}
+                        disabled={ruleIdx === rules.length - 1}
+                        className="p-1 text-[#14181F] hover:bg-[#FAF6EE] rounded-lg cursor-pointer disabled:opacity-30"
+                        title="Descer prioridade"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={() => handleToggleRule(rule)}
                         className="px-2 py-0.5 rounded-lg border border-[#14181F] text-[10px] font-bold bg-[#FAF6EE] cursor-pointer"
@@ -756,6 +851,7 @@ export function WhatsappAgentTab({
                           setEditRuleGuide(rule.responseGuide);
                           setEditRuleStatus(rule.nextStatus || "");
                           setEditRulePause(rule.pauseAfterReply === 1);
+                          setEditRuleFirstOnly(rule.firstReplyOnly === 1);
                         }}
                         className="p-1 text-[#14181F] hover:bg-[#FFF2CC] rounded-lg cursor-pointer"
                         title="Editar regra"
@@ -774,7 +870,7 @@ export function WhatsappAgentTab({
                   <p className="text-[11px] text-[#4B5563]">
                     <strong>Quando disser:</strong> {rule.triggerIntent}
                   </p>
-                  <p className="text-xs text-[#14181F] bg-[#FAF6EE] p-2 rounded-lg border border-[#14181F]/20">
+                  <p className="text-xs text-[#14181F] bg-[#FAF6EE] p-2 rounded-lg border border-[#14181F]/20 whitespace-pre-wrap">
                     {rule.responseGuide}
                   </p>
                 </div>
@@ -830,6 +926,14 @@ export function WhatsappAgentTab({
                     />
                     Pausar IA após responder
                   </label>
+                  <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newRuleFirstOnly}
+                      onChange={(e) => setNewRuleFirstOnly(e.target.checked)}
+                    />
+                    Aplicar apenas na 1ª resposta do lead
+                  </label>
                 </div>
                 <button
                   onClick={handleAddRule}
@@ -847,19 +951,79 @@ export function WhatsappAgentTab({
       {/* SUBVIEW: SIMULATOR */}
       {subView === "simulator" && (
         <div className="sticker-card p-5 max-w-3xl mx-auto space-y-4">
-          <div>
-            <h2
-              className="text-lg font-extrabold"
-              style={{ fontFamily: "var(--font-display)" }}
+          <div className="flex items-start justify-between gap-3 flex-wrap">
+            <div>
+              <h2
+                className="text-lg font-extrabold"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Simulador de Conversa do Agente
+              </h2>
+              <p className="text-xs text-[#4B5563]">
+                Teste suas regras e prompts antes de ativar no WhatsApp real.
+              </p>
+            </div>
+            <button
+              onClick={handleResetSimulator}
+              className="sticker-btn px-3 py-1.5 rounded-xl bg-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
             >
-              Simulador de Conversa do Agente
-            </h2>
-            <p className="text-xs text-[#4B5563]">
-              Teste suas regras e prompts antes de ativar no WhatsApp real.
-            </p>
+              <RotateCcw className="w-3.5 h-3.5" />
+              Nova Conversa / Resetar
+            </button>
           </div>
 
-          <div className="h-80 overflow-y-auto space-y-2.5 p-3 rounded-xl border-2 border-[#14181F] bg-[#FAF6EE]">
+          {/* Editable Mock Lead Context */}
+          <div className="sticker-card-sm bg-[#FAF6EE] p-3 grid grid-cols-1 sm:grid-cols-4 gap-2">
+            <div>
+              <label className="text-[10px] font-extrabold uppercase text-[#4B5563]">
+                Lead fictício
+              </label>
+              <input
+                value={simLeadName}
+                onChange={(e) => setSimLeadName(e.target.value)}
+                className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border-2 border-[#14181F] bg-white text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-extrabold uppercase text-[#4B5563]">
+                Nicho
+              </label>
+              <input
+                value={simLeadNiche}
+                onChange={(e) => setSimLeadNiche(e.target.value)}
+                className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border-2 border-[#14181F] bg-white text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-extrabold uppercase text-[#4B5563]">
+                Cidade
+              </label>
+              <input
+                value={simLeadCity}
+                onChange={(e) => setSimLeadCity(e.target.value)}
+                className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border-2 border-[#14181F] bg-white text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-extrabold uppercase text-[#4B5563]">
+                Presença Web
+              </label>
+              <select
+                value={simLeadPresence}
+                onChange={(e) => setSimLeadPresence(e.target.value)}
+                className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg border-2 border-[#14181F] bg-white text-xs font-bold"
+              >
+                <option value="Sem site">Sem site</option>
+                <option value="Só rede/link-bio">Só rede/link-bio</option>
+                <option value="Tem site">Tem site</option>
+              </select>
+            </div>
+          </div>
+
+          <div
+            ref={simScrollRef}
+            className="h-80 overflow-y-auto space-y-2.5 p-3 rounded-xl border-2 border-[#14181F] bg-[#FAF6EE]"
+          >
             {simMessages.map((m, idx) => (
               <div
                 key={idx}
@@ -888,18 +1052,38 @@ export function WhatsappAgentTab({
             )}
           </div>
 
+          {simPaused && (
+            <div className="p-3 rounded-xl bg-[#FFE4DA] border-2 border-[#14181F] flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-[#14181F]">
+                <PauseCircle className="w-4 h-4 text-[#FF5A26] shrink-0" />
+                IA pausada para este lead — nenhuma nova resposta automática será enviada.
+              </div>
+              <button
+                onClick={handleResetSimulator}
+                className="sticker-btn px-3 py-1 rounded-lg bg-white text-xs font-extrabold cursor-pointer"
+              >
+                Resetar conversa
+              </button>
+            </div>
+          )}
+
           <div className="flex gap-2">
             <input
               value={simInput}
+              disabled={simPaused}
               onChange={(e) => setSimInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSimulate()}
-              placeholder='Ex: "Quanto custa uma página?" ou "Já tenho Instagram"'
-              className="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-[#14181F] bg-white text-xs font-semibold"
+              placeholder={
+                simPaused
+                  ? "IA pausada — clique em Nova Conversa / Resetar para testar novamente"
+                  : 'Ex: "Quanto custa uma página?" ou "Já tenho Instagram"'
+              }
+              className="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-[#14181F] bg-white text-xs font-semibold disabled:bg-[#F3F4F6] disabled:text-[#6B7280]"
             />
             <button
               onClick={handleSimulate}
-              disabled={simLoading}
-              className="sticker-btn px-4 py-2.5 rounded-xl bg-[#00C27A] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+              disabled={simLoading || simPaused}
+              className="sticker-btn px-4 py-2.5 rounded-xl bg-[#00C27A] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Send className="w-4 h-4" /> Testar
             </button>
