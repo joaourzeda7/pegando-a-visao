@@ -16,6 +16,7 @@ const patchLeadSchema = z.object({
   website: z.string().max(400).nullable().optional(),
   addHistoryNote: z.string().trim().min(1).max(1000).optional(),
   logWhatsAppClick: z.boolean().optional(),
+  aiPaused: z.boolean().optional(),
 });
 
 function getStatusLabel(status: string): string {
@@ -95,6 +96,10 @@ export async function PATCH(
 
   if (typeof parsed.data.notes === "string") {
     updates.notes = parsed.data.notes;
+  }
+
+  if (typeof parsed.data.aiPaused === "boolean") {
+    updates.aiPaused = parsed.data.aiPaused ? 1 : 0;
   }
 
   if (parsed.data.website !== undefined) {

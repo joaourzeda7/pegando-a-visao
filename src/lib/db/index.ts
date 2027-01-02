@@ -84,6 +84,68 @@ export async function ensureDbInitialized(): Promise<LibSQLDatabase<typeof schem
           updated_at INTEGER NOT NULL
         );
       `);
+      // Safe migrations for new columns on existing leads table
+      const leadMigrations = [
+        "ALTER TABLE leads ADD COLUMN ai_paused INTEGER NOT NULL DEFAULT 0;",
+        "ALTER TABLE leads ADD COLUMN last_contact_at INTEGER;",
+        "ALTER TABLE leads ADD COLUMN follow_up_step INTEGER NOT NULL DEFAULT 0;",
+      ];
+      for (const sql of leadMigrations) {
+        try {
+          await client.execute(sql);
+        } catch {
+          // Column already exists
+        }
+      }
+      await client.execute(`
+        CREATE TABLE IF NOT EXISTS whatsapp_messages (
+          id TEXT PRIMARY KEY,
+          lead_id TEXT REFERENCES leads(id) ON DELETE SET NULL,
+          remote_phone TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          sender TEXT NOT NULL,
+          content TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'sent',
+          provider_message_id TEXT,
+          created_at INTEGER NOT NULL
+        );
+      `);
+      await client.execute(`
+        CREATE INDEX IF NOT EXISTS idx_wa_messages_lead_id ON whatsapp_messages(lead_id);
+      `);
+      await client.execute(`
+        CREATE INDEX IF NOT EXISTS idx_wa_messages_phone ON whatsapp_messages(remote_phone);
+      `);
+      await client.execute(`
+        CREATE TABLE IF NOT EXISTS agent_rules (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          trigger_intent TEXT NOT NULL,
+          response_guide TEXT NOT NULL,
+          next_status TEXT,
+          pause_after_reply INTEGER NOT NULL DEFAULT 0,
+          priority INTEGER NOT NULL DEFAULT 0,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `);
+      await client.execute(`
+        CREATE TABLE IF NOT EXISTS outreach_queue (
+          id TEXT PRIMARY KEY,
+          lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+          step INTEGER NOT NULL DEFAULT 0,
+          message TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          scheduled_for INTEGER NOT NULL,
+          sent_at INTEGER,
+          error TEXT,
+          created_at INTEGER NOT NULL
+        );
+      `);
+      await client.execute(`
+        CREATE INDEX IF NOT EXISTS idx_outreach_status_sched ON outreach_queue(status, scheduled_for);
+      `);
     })().catch((err) => {
       initPromise = null;
       throw err;

@@ -213,6 +213,26 @@ export function LeadDrawer({
               <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white border-2 border-[#14181F]">
                 {lead.niche}
               </span>
+              <button
+                onClick={async () => {
+                  const nextPaused = lead.aiPaused !== 1;
+                  const res = await fetch(`/api/leads/${lead.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ aiPaused: nextPaused }),
+                  });
+                  if (res.ok) {
+                    const data = (await res.json()) as { lead: LeadRow };
+                    onUpdated(data.lead);
+                    onNotify(nextPaused ? "Agente IA pausado para este lead." : "Agente IA reativado para este lead.");
+                  }
+                }}
+                className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-full border-2 border-[#14181F] cursor-pointer ${
+                  lead.aiPaused === 1 ? "bg-[#FFE4DA]" : "bg-[#D6F8EA]"
+                }`}
+              >
+                {lead.aiPaused === 1 ? "IA: Pausada" : "IA: Ativa"}
+              </button>
             </div>
             <h2
               className="text-xl font-extrabold leading-tight"

@@ -5,6 +5,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/api/auth/login",
   "/api/auth/logout",
+  "/api/whatsapp/webhook",
   "/manifest.webmanifest",
   "/icon.jpg",
   "/favicon.ico",

@@ -20,6 +20,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import type { GarimpoPlace } from "@/lib/demo-places";
 import type { LeadRow } from "@/lib/db/schema";
 import type { QuotaSummary } from "@/lib/settings-server";
+import { computeOpportunityScore } from "@/lib/opportunity-score";
 import {
   buildInstagramSearchUrl,
   buildWhatsAppUrl,
@@ -462,10 +463,22 @@ export function GarimpoTab({
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <PresenceBadge
-                        webPresence={place.webPresence}
-                        label={place.webPresenceLabel}
-                      />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <PresenceBadge
+                          webPresence={place.webPresence}
+                          label={place.webPresenceLabel}
+                        />
+                        {(() => {
+                          const opp = computeOpportunityScore(place);
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-full border border-[#14181F] text-[10px] font-extrabold ${opp.badgeBg} ${opp.badgeText}`}
+                            >
+                              {opp.label}
+                            </span>
+                          );
+                        })()}
+                      </div>
                       {place.rating !== null && (
                         <span className="inline-flex items-center gap-1 text-xs font-extrabold bg-[#FAF6EE] px-2 py-0.5 rounded-full border border-[#14181F]">
                           <Star className="w-3 h-3 fill-[#FFB800] text-[#14181F]" />

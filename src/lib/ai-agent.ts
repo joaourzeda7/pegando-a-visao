@@ -1,0 +1,202 @@
+import type { LeadStatus } from "./constants";
+import type { AgentRuleRow, LeadRow, WhatsappMessageRow } from "./db/schema";
+import type { AgentConfig } from "./settings-server";
+
+export interface AgentReplyOutput {
+  reply: string;
+  matchedRuleId: string | null;
+  matchedRuleTitle: string | null;
+  suggestedStatus: LeadStatus | null;
+  shouldPauseAgent: boolean;
+  engine: "gemini" | "rules_fallback";
+}
+
+function matchRuleByKeywords(
+  messageText: string,
+  rules: AgentRuleRow[]
+): AgentRuleRow | null {
+  const normalized = messageText.toLowerCase();
+  for (const rule of rules) {
+    if (!rule.enabled) continue;
+    const keywords = rule.triggerIntent
+      .split(",")
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean);
+    if (keywords.some((kw) => normalized.includes(kw))) {
+      return rule;
+    }
+  }
+  return null;
+}
+
+function buildFallbackReply(
+  agentConfig: AgentConfig,
+  lead: Partial<LeadRow>,
+  matched: AgentRuleRow | null
+): AgentReplyOutput {
+  if (matched) {
+    let reply = matched.responseGuide;
+    if (agentConfig.portfolioUrl && reply.toLowerCase().includes("portf")) {
+      reply += `\n\nLink do portfólio: ${agentConfig.portfolioUrl}`;
+    }
+    return {
+      reply: reply.slice(0, agentConfig.maxReplyChars),
+      matchedRuleId: matched.id,
+      matchedRuleTitle: matched.title,
+      suggestedStatus: (matched.nextStatus as LeadStatus | null) || null,
+      shouldPauseAgent: Boolean(matched.pauseAfterReply),
+      engine: "rules_fallback",
+    };
+  }
+
+  const business = lead.name || "sua empresa";
+  return {
+    reply: `Oi! Aqui é da ${agentConfig.businessName}. Recebi sua mensagem sobre a ${business}! ${agentConfig.offerSummary} Quer que eu te mande um exemplo rápido de como ficaria?`.slice(
+      0,
+      agentConfig.maxReplyChars
+    ),
+    matchedRuleId: null,
+    matchedRuleTitle: null,
+    suggestedStatus: "respondeu",
+    shouldPauseAgent: false,
+    engine: "rules_fallback",
+  };
+}
+
+export async function runSalesAgent(params: {
+  agentConfig: AgentConfig;
+  rules: AgentRuleRow[];
+  lead: Partial<LeadRow>;
+  history: Array<Pick<WhatsappMessageRow, "direction" | "sender" | "content">>;
+  incomingMessage: string;
+}): Promise<AgentReplyOutput> {
+  const { agentConfig, rules, lead, history, incomingMessage } = params;
+  const activeRules = rules.filter((r) => r.enabled === 1);
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+
+  if (!geminiKey) {
+    const matched = matchRuleByKeywords(incomingMessage, activeRules);
+    return buildFallbackReply(agentConfig, lead, matched);
+  }
+
+  const rulesPrompt = activeRules
+    .map(
+      (r, idx) =>
+        `[${idx + 1}] ID="${r.id}" | Cenário: "${r.title}" | Quando o cliente disser/indicar: "${r.triggerIntent}" | Como responder: "${r.responseGuide}" | Status sugerido: ${
+          r.nextStatus || "manter"
+        } | Pausar IA depois: ${r.pauseAfterReply ? "sim" : "não"}`
+    )
+    .join("\n");
+
+  const historyText = history
+    .slice(-8)
+    .map((m) => `${m.direction === "inbound" ? "Cliente" : "Você"}: ${m.content}`)
+    .join("\n");
+
+  const systemPrompt = `Você é ${agentConfig.agentName}, da ${agentConfig.businessName}.
+Oferta: ${agentConfig.offerSummary}
+Faixa de preço: ${agentConfig.priceRange || "Sob consulta"}
+Portfólio: ${agentConfig.portfolioUrl || "Não informado"}
+Tom de voz: ${agentConfig.tone}
+Regras gerais: ${agentConfig.systemInstructions}
+Limite máximo de caracteres na resposta: ${agentConfig.maxReplyChars}
+
+Dados do Lead atual:
+- Nome da empresa: ${lead.name || "Comércio local"}
+- Nicho: ${lead.niche || "Negócio local"}
+- Cidade: ${lead.city || "Região"}
+- Presença Web: ${lead.webPresenceLabel || "Sem site"}
+- Status atual no CRM: ${lead.status || "novo"}
+
+Playbook de Respostas Treinadas (use a regra que melhor combina com a intenção do cliente):
+${rulesPrompt || "Nenhuma regra específica cadastrada."}
+
+Histórico recente da conversa:
+${historyText || "(Início de conversa)"}
+
+Responda APENAS com um JSON válido no seguinte formato (sem markdown):
+{
+  "reply": "texto curto e natural para enviar no WhatsApp",
+  "matchedRuleId": "ID da regra usada ou null",
+  "suggestedStatus": "novo | abordado | respondeu | proposta | fechado | perdido | null",
+  "shouldPauseAgent": false
+}`;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+        geminiKey
+      )}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `${systemPrompt}\n\nNova mensagem recebida do cliente:\n"${incomingMessage}"`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.4,
+            responseMimeType: "application/json",
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const matched = matchRuleByKeywords(incomingMessage, activeRules);
+      return buildFallbackReply(agentConfig, lead, matched);
+    }
+
+    const json = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const parsed = JSON.parse(rawText) as {
+      reply?: string;
+      matchedRuleId?: string | null;
+      suggestedStatus?: string | null;
+      shouldPauseAgent?: boolean;
+    };
+
+    const matchedRule = parsed.matchedRuleId
+      ? activeRules.find((r) => r.id === parsed.matchedRuleId) || null
+      : null;
+
+    const validStatuses = new Set([
+      "novo",
+      "abordado",
+      "respondeu",
+      "proposta",
+      "fechado",
+      "perdido",
+    ]);
+    const suggestedStatus =
+      parsed.suggestedStatus && validStatuses.has(parsed.suggestedStatus)
+        ? (parsed.suggestedStatus as LeadStatus)
+        : (matchedRule?.nextStatus as LeadStatus | null) || null;
+
+    return {
+      reply: (parsed.reply || "").trim().slice(0, agentConfig.maxReplyChars) ||
+        buildFallbackReply(agentConfig, lead, matchedRule).reply,
+      matchedRuleId: matchedRule?.id || null,
+      matchedRuleTitle: matchedRule?.title || null,
+      suggestedStatus,
+      shouldPauseAgent:
+        Boolean(parsed.shouldPauseAgent) || Boolean(matchedRule?.pauseAfterReply),
+      engine: "gemini",
+    };
+  } catch {
+    const matched = matchRuleByKeywords(incomingMessage, activeRules);
+    return buildFallbackReply(agentConfig, lead, matched);
+  }
+}

@@ -2,9 +2,11 @@
 
 import {
   Binoculars,
+  Bot,
   Briefcase,
   Gauge,
   LogOut,
+  Send,
   Settings,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -15,7 +17,9 @@ import type { AppSettingsData, QuotaSummary } from "@/lib/settings-server";
 import { CrmTab } from "./CrmTab";
 import { GarimpoTab } from "./GarimpoTab";
 import { LeadDrawer } from "./LeadDrawer";
+import { OutreachTab } from "./OutreachTab";
 import { SettingsModal } from "./SettingsModal";
+import { WhatsappAgentTab } from "./WhatsappAgentTab";
 
 interface DashboardClientProps {
   initialLeads: LeadRow[];
@@ -29,7 +33,9 @@ export function DashboardClient({
   initialQuota,
 }: DashboardClientProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<"garimpo" | "crm">("garimpo");
+  const [activeTab, setActiveTab] = useState<
+    "garimpo" | "crm" | "disparos" | "whatsapp"
+  >("garimpo");
   const [leads, setLeads] = useState<LeadRow[]>(initialLeads);
   const [settings, setSettings] = useState<AppSettingsData>(initialSettings);
   const [quota, setQuota] = useState<QuotaSummary>(initialQuota);
@@ -162,6 +168,28 @@ export function DashboardClient({
                 {leads.length}
               </span>
             </button>
+            <button
+              onClick={() => setActiveTab("disparos")}
+              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+                activeTab === "disparos"
+                  ? "bg-[#FFB800] text-[#14181F]"
+                  : "bg-white text-[#14181F]"
+              }`}
+            >
+              <Send className="w-4 h-4" />
+              Disparos
+            </button>
+            <button
+              onClick={() => setActiveTab("whatsapp")}
+              className={`sticker-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer ${
+                activeTab === "whatsapp"
+                  ? "bg-[#FFB800] text-[#14181F]"
+                  : "bg-white text-[#14181F]"
+              }`}
+            >
+              <Bot className="w-4 h-4" />
+              WhatsApp & IA
+            </button>
           </nav>
 
           {/* Right controls: Quota Pill + Settings + Logout */}
@@ -216,13 +244,35 @@ export function DashboardClient({
             onQuotaUpdated={setQuota}
             onNotify={notify}
           />
-        ) : (
+        ) : activeTab === "crm" ? (
           <CrmTab
             leads={leads}
             whatsappTemplate={settings.whatsappTemplate}
             onSelectLead={(lead) => setSelectedLeadId(lead.id)}
             onStatusChange={handleStatusChange}
             onWhatsAppClick={handleWhatsAppClick}
+          />
+        ) : activeTab === "disparos" ? (
+          <OutreachTab
+            leads={leads}
+            settings={settings}
+            onSettingsUpdated={setSettings}
+            onRefreshLeads={async () => {
+              const res = await fetch("/api/leads");
+              if (res.ok) {
+                const data = (await res.json()) as { leads: LeadRow[] };
+                setLeads(data.leads);
+              }
+            }}
+            onNotify={notify}
+          />
+        ) : (
+          <WhatsappAgentTab
+            settings={settings}
+            leads={leads}
+            onSettingsUpdated={setSettings}
+            onLeadUpdated={handleLeadUpdated}
+            onNotify={notify}
           />
         )}
       </main>
