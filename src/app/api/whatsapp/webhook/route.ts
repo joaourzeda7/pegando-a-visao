@@ -60,40 +60,13 @@ export async function POST(request: NextRequest) {
     (l) => l.phone && phoneMatchSuffix(l.phone) === suffix
   );
 
+  // CRITICAL SAFETY GUARD: Ignore any WhatsApp contact that is NOT already a lead in your CRM.
+  // This prevents the agent from ever replying to personal contacts (friends, family, etc.).
   if (!lead) {
-    // Auto-create inbound lead so every WhatsApp contact is tracked in CRM
-    const newId = randomUUID();
-    const newLeadRow = {
-      id: newId,
-      placeId: `wa_${msg.phone}`,
-      name: msg.pushName?.trim() || `WhatsApp ${msg.phone}`,
-      niche: "Contato WhatsApp",
-      city: "Inbound",
-      address: null,
-      phone: msg.phone,
-      website: null,
-      webPresence: "no_site",
-      webPresenceLabel: "Sem site",
-      rating: null,
-      userRatingCount: null,
-      googleMapsUri: null,
-      status: "respondeu",
-      notes: "",
-      aiPaused: 0,
-      lastContactAt: now,
-      followUpStep: 0,
-      createdAt: now,
-      updatedAt: now,
-    };
-    await db.insert(leads).values(newLeadRow).onConflictDoNothing();
-    await db.insert(leadHistory).values({
-      id: randomUUID(),
-      leadId: newId,
-      type: "created",
-      content: "Lead criado automaticamente via mensagem recebida no WhatsApp.",
-      createdAt: now,
+    return NextResponse.json({
+      ok: true,
+      ignored: "not_in_crm",
     });
-    lead = newLeadRow;
   }
 
   // Save inbound message
