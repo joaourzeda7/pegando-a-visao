@@ -9,6 +9,7 @@ export interface AgentReplyOutput {
   suggestedStatus: LeadStatus | null;
   shouldPauseAgent: boolean;
   engine: "gemini" | "rules_fallback";
+  fallbackReason?: string;
 }
 
 function matchRuleByKeywords(
@@ -32,7 +33,8 @@ function matchRuleByKeywords(
 function buildFallbackReply(
   agentConfig: AgentConfig,
   lead: Partial<LeadRow>,
-  matched: AgentRuleRow | null
+  matched: AgentRuleRow | null,
+  fallbackReason?: string
 ): AgentReplyOutput {
   if (matched) {
     let reply = matched.responseGuide;
@@ -46,6 +48,7 @@ function buildFallbackReply(
       suggestedStatus: (matched.nextStatus as LeadStatus | null) || null,
       shouldPauseAgent: Boolean(matched.pauseAfterReply),
       engine: "rules_fallback",
+      fallbackReason,
     };
   }
 
@@ -65,6 +68,7 @@ function buildFallbackReply(
     suggestedStatus: "respondeu",
     shouldPauseAgent: false,
     engine: "rules_fallback",
+    fallbackReason,
   };
 }
 
@@ -81,7 +85,7 @@ export async function runSalesAgent(params: {
 
   if (!geminiKey) {
     const matched = matchRuleByKeywords(incomingMessage, activeRules);
-    return buildFallbackReply(agentConfig, lead, matched);
+    return buildFallbackReply(agentConfig, lead, matched, "GEMINI_API_KEY não configurada");
   }
 
   const rulesPrompt = activeRules
@@ -136,81 +140,98 @@ Responda APENAS com um JSON válido no seguinte formato (sem markdown):
   "shouldPauseAgent": false
 }`;
 
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
-        geminiKey
-      )}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `${systemPrompt}\n\nNova mensagem recebida do cliente:\n"${incomingMessage}"`,
-                },
-              ],
+  const modelsToTry = ["gemini-3.5-flash-lite", "gemini-flash-latest"];
+  let lastReason = "Erro desconhecido";
+
+  for (const modelName of modelsToTry) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
+          geminiKey
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: `${systemPrompt}\n\nNova mensagem recebida do cliente:\n"${incomingMessage}"`,
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.4,
+              responseMimeType: "application/json",
             },
-          ],
-          generationConfig: {
-            temperature: 0.4,
-            responseMimeType: "application/json",
-          },
-        }),
+          }),
+        }
+      );
+
+      if (!res.ok) {
+        lastReason = `${modelName} HTTP ${res.status}`;
+        continue;
       }
-    );
 
-    if (!res.ok) {
-      const matched = matchRuleByKeywords(incomingMessage, activeRules);
-      return buildFallbackReply(agentConfig, lead, matched);
+      const json = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+
+      const rawText = (json.candidates?.[0]?.content?.parts?.[0]?.text || "")
+        .replace(/^```json\s*/i, "")
+        .replace(/```\s*$/i, "")
+        .trim();
+
+      if (!rawText) {
+        lastReason = `${modelName} resposta vazia`;
+        continue;
+      }
+
+      const parsed = JSON.parse(rawText) as {
+        reply?: string;
+        matchedRuleId?: string | null;
+        suggestedStatus?: string | null;
+        shouldPauseAgent?: boolean;
+      };
+
+      const matchedRule = parsed.matchedRuleId
+        ? activeRules.find((r) => r.id === parsed.matchedRuleId) || null
+        : null;
+
+      const validStatuses = new Set([
+        "novo",
+        "abordado",
+        "respondeu",
+        "proposta",
+        "fechado",
+        "perdido",
+      ]);
+      const suggestedStatus =
+        parsed.suggestedStatus && validStatuses.has(parsed.suggestedStatus)
+          ? (parsed.suggestedStatus as LeadStatus)
+          : (matchedRule?.nextStatus as LeadStatus | null) || null;
+
+      return {
+        reply:
+          (parsed.reply || "").trim().slice(0, agentConfig.maxReplyChars) ||
+          buildFallbackReply(agentConfig, lead, matchedRule).reply,
+        matchedRuleId: matchedRule?.id || null,
+        matchedRuleTitle: matchedRule?.title || null,
+        suggestedStatus,
+        shouldPauseAgent:
+          Boolean(parsed.shouldPauseAgent) || Boolean(matchedRule?.pauseAfterReply),
+        engine: "gemini",
+      };
+    } catch (err) {
+      lastReason = err instanceof Error ? `${modelName}: ${err.message}` : `${modelName} erro`;
     }
-
-    const json = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const parsed = JSON.parse(rawText) as {
-      reply?: string;
-      matchedRuleId?: string | null;
-      suggestedStatus?: string | null;
-      shouldPauseAgent?: boolean;
-    };
-
-    const matchedRule = parsed.matchedRuleId
-      ? activeRules.find((r) => r.id === parsed.matchedRuleId) || null
-      : null;
-
-    const validStatuses = new Set([
-      "novo",
-      "abordado",
-      "respondeu",
-      "proposta",
-      "fechado",
-      "perdido",
-    ]);
-    const suggestedStatus =
-      parsed.suggestedStatus && validStatuses.has(parsed.suggestedStatus)
-        ? (parsed.suggestedStatus as LeadStatus)
-        : (matchedRule?.nextStatus as LeadStatus | null) || null;
-
-    return {
-      reply: (parsed.reply || "").trim().slice(0, agentConfig.maxReplyChars) ||
-        buildFallbackReply(agentConfig, lead, matchedRule).reply,
-      matchedRuleId: matchedRule?.id || null,
-      matchedRuleTitle: matchedRule?.title || null,
-      suggestedStatus,
-      shouldPauseAgent:
-        Boolean(parsed.shouldPauseAgent) || Boolean(matchedRule?.pauseAfterReply),
-      engine: "gemini",
-    };
-  } catch {
-    const matched = matchRuleByKeywords(incomingMessage, activeRules);
-    return buildFallbackReply(agentConfig, lead, matched);
   }
+
+  const matched = matchRuleByKeywords(incomingMessage, activeRules);
+  return buildFallbackReply(agentConfig, lead, matched, lastReason);
 }

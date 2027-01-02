@@ -307,11 +307,14 @@ export function WhatsappAgentTab({
             suggestedStatus: string | null;
             shouldPauseAgent: boolean;
             engine: string;
+            fallbackReason?: string;
           };
         };
         const r = data.result;
         const metaParts = [
-          r.engine === "gemini" ? "Gemini IA" : "Modo Regras",
+          r.engine === "gemini"
+            ? "Gemini IA"
+            : `Modo Regras${r.fallbackReason ? ` (${r.fallbackReason})` : ""}`,
           r.matchedRuleTitle ? `Regra: ${r.matchedRuleTitle}` : "Resposta geral",
           r.suggestedStatus ? `Status → ${r.suggestedStatus}` : null,
           r.shouldPauseAgent ? "Pausa IA" : null,
