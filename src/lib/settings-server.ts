@@ -226,11 +226,12 @@ export async function ensureDefaultAgentRules(): Promise<void> {
     }
   }
 
-  // Also ensure first-reply rule does not reply "Tudo ótimo por aqui!" to a plain "oi"
+  // Also ensure first-reply rule uses natural conversational bridge (not dry "crio landing pages" pitch)
   const firstRuleOld = existing.find(
     (r) =>
       r.title.toLowerCase().includes("primeira mensagem") &&
-      r.responseGuide.includes("se o lead tiver cumprimentado ou perguntado")
+      (r.responseGuide.includes("se o lead tiver cumprimentado ou perguntado") ||
+        r.responseGuide.includes("cria landing pages rápidas"))
   );
   if (firstRuleOld) {
     const firstSeed = DEFAULT_AGENT_RULES.find((r) => r.firstReplyOnly === true);
