@@ -50,8 +50,13 @@ function buildFallbackReply(
   }
 
   const business = lead.name || "sua empresa";
+  const intro =
+    agentConfig.businessName.trim() &&
+    agentConfig.businessName.trim().toLowerCase() !== agentConfig.agentName.trim().toLowerCase()
+      ? `${agentConfig.agentName} da ${agentConfig.businessName}`
+      : agentConfig.agentName;
   return {
-    reply: `Oi! Aqui é da ${agentConfig.businessName}. Recebi sua mensagem sobre a ${business}! ${agentConfig.offerSummary} Quer que eu te mande um exemplo rápido de como ficaria?`.slice(
+    reply: `Oi! Aqui é ${intro}. Recebi sua mensagem sobre a ${business}! ${agentConfig.offerSummary} Quer que eu te mande um exemplo rápido de como ficaria?`.slice(
       0,
       agentConfig.maxReplyChars
     ),
@@ -93,7 +98,16 @@ export async function runSalesAgent(params: {
     .map((m) => `${m.direction === "inbound" ? "Cliente" : "Você"}: ${m.content}`)
     .join("\n");
 
-  const systemPrompt = `Você é ${agentConfig.agentName}, da ${agentConfig.businessName}.
+  const hasDistinctBusiness =
+    agentConfig.businessName.trim().length > 0 &&
+    agentConfig.businessName.trim().toLowerCase() !==
+      agentConfig.agentName.trim().toLowerCase();
+
+  const identityLine = hasDistinctBusiness
+    ? `Você é ${agentConfig.agentName}, da ${agentConfig.businessName}.`
+    : `Você é ${agentConfig.agentName}, profissional autônomo. Apresente-se APENAS pelo seu nome (ex: "Sou o ${agentConfig.agentName}") — NUNCA diga "${agentConfig.agentName} da ..." nem mencione agência.`;
+
+  const systemPrompt = `${identityLine}
 Oferta: ${agentConfig.offerSummary}
 Faixa de preço: ${agentConfig.priceRange || "Sob consulta"}
 Portfólio: ${agentConfig.portfolioUrl || "Não informado"}

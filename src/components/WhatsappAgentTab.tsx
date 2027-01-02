@@ -513,13 +513,14 @@ export function WhatsappAgentTab({
               </div>
               <div>
                 <label className="text-[11px] font-extrabold uppercase text-[#4B5563]">
-                  Sua Marca / Agência
+                  Marca / Agência (opcional)
                 </label>
                 <input
                   value={agentConfig.businessName}
                   onChange={(e) =>
                     setAgentConfig((p) => ({ ...p, businessName: e.target.value }))
                   }
+                  placeholder="Deixe vazio se for só você"
                   className="mt-1 w-full px-3 py-2 rounded-xl border-2 border-[#14181F] bg-[#FAF6EE] text-xs font-semibold"
                 />
               </div>

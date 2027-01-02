@@ -24,7 +24,7 @@ const updateSettingsSchema = z.object({
     .object({
       enabled: z.boolean(),
       agentName: z.string().trim().min(1).max(80),
-      businessName: z.string().trim().min(1).max(120),
+      businessName: z.string().trim().max(120),
       offerSummary: z.string().trim().min(5).max(1000),
       priceRange: z.string().trim().max(200),
       portfolioUrl: z.string().trim().max(300),
