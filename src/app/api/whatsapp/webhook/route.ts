@@ -164,6 +164,25 @@ export async function POST(request: NextRequest) {
     isFirstLeadReply: history.filter((m) => m.direction === "inbound").length <= 1,
   });
 
+  // Safety guard: never send a broken/empty/internal-prompt reply if Gemini is unavailable
+  if (agentResult.engine === "unavailable" || !agentResult.reply.trim()) {
+    await db.insert(leadHistory).values({
+      id: randomUUID(),
+      leadId: lead.id,
+      type: "note",
+      content: `Agente IA não enviou resposta automática (proteção anti-vazamento): ${
+        agentResult.fallbackReason || "IA indisponível"
+      }.`,
+      createdAt: Date.now(),
+    });
+    return NextResponse.json({
+      ok: true,
+      leadId: lead.id,
+      replied: false,
+      agentUnavailable: agentResult.fallbackReason || "unavailable",
+    });
+  }
+
   const sendRes = await sendWhatsappText(
     settings.whatsapp,
     msg.phone,

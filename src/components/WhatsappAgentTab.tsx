@@ -368,13 +368,24 @@ export function WhatsappAgentTab({
           return;
         }
         const r = data.result;
+        if (r.engine === "unavailable" || !r.reply.trim()) {
+          setSimMessages((prev) => [
+            ...prev,
+            {
+              role: "agent",
+              text: `[Proteção ativa] A API do Gemini retornou erro temporário (${
+                r.fallbackReason || "indisponível"
+              }). No WhatsApp real, NENHUMA mensagem seria enviada ao cliente para nunca vazar suas instruções. Tente novamente em alguns segundos.`,
+              meta: `Erro temporário • ${r.fallbackReason || "Gemini indisponível"}`,
+            },
+          ]);
+          return;
+        }
         if (r.shouldPauseAgent) {
           setSimPaused(true);
         }
         const metaParts = [
-          r.engine === "gemini"
-            ? "Gemini IA"
-            : `Modo Regras${r.fallbackReason ? ` (${r.fallbackReason})` : ""}`,
+          "Gemini IA",
           r.matchedRuleTitle ? `Regra: ${r.matchedRuleTitle}` : "Resposta geral",
           r.suggestedStatus ? `Status → ${r.suggestedStatus}` : null,
           r.shouldPauseAgent ? "Pausa IA" : null,
