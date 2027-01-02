@@ -226,6 +226,22 @@ export async function ensureDefaultAgentRules(): Promise<void> {
     }
   }
 
+  // Also ensure first-reply rule does not reply "Tudo ótimo por aqui!" to a plain "oi"
+  const firstRuleOld = existing.find(
+    (r) =>
+      r.title.toLowerCase().includes("primeira mensagem") &&
+      r.responseGuide.includes("se o lead tiver cumprimentado ou perguntado")
+  );
+  if (firstRuleOld) {
+    const firstSeed = DEFAULT_AGENT_RULES.find((r) => r.firstReplyOnly === true);
+    if (firstSeed) {
+      await db
+        .update(agentRules)
+        .set({ responseGuide: firstSeed.responseGuide, updatedAt: now })
+        .where(eq(agentRules.id, firstRuleOld.id));
+    }
+  }
+
   if (migratedRow?.value === "1") return;
 
   const byTitleLower = new Map(
