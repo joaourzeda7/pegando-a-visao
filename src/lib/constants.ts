@@ -132,7 +132,7 @@ export const DEFAULT_AGENT_RULES: DefaultAgentRuleSeed[] = [
     triggerIntent:
       "vamos fechar, quero fazer, bora fazer, como fazemos, manda o pix, pode começar, quero contratar, fechou",
     responseGuide:
-      "Confirme com entusiasmo e objetividade (sem emojis), diga que você mesmo vai assumir a partir daqui para pegar os dados/briefing da página e enviar os próximos passos do pagamento e entrega em até 3 dias.",
+      "Confirme com entusiasmo e objetividade (sem emojis), diga que já vai mandar os próximos passos para começar hoje mesmo — já peça o logo ou fotos/serviços principais da empresa para montar a página e avise que já envia os dados do pagamento com entrega em até 3 dias. Fale como se fosse você mesmo o tempo todo (nunca diga 'vou assumir a partir daqui' nem mencione bot/atendimento).",
     nextStatus: "proposta",
     pauseAfterReply: true,
     firstReplyOnly: false,

@@ -207,6 +207,25 @@ export async function ensureDefaultAgentRules(): Promise<void> {
     .from(appSettings)
     .where(eq(appSettings.key, "rules_v2_migrated"))
     .limit(1);
+
+  // Also ensure "Quer avançar / fechar" does not contain bot-like handoff wording
+  const closeRule = existing.find(
+    (r) =>
+      r.title.trim().toLowerCase() === "quer avançar / fechar" &&
+      r.responseGuide.includes("assumir a partir daqui")
+  );
+  if (closeRule) {
+    const closeSeed = DEFAULT_AGENT_RULES.find(
+      (r) => r.title === "Quer avançar / fechar"
+    );
+    if (closeSeed) {
+      await db
+        .update(agentRules)
+        .set({ responseGuide: closeSeed.responseGuide, updatedAt: now })
+        .where(eq(agentRules.id, closeRule.id));
+    }
+  }
+
   if (migratedRow?.value === "1") return;
 
   const byTitleLower = new Map(

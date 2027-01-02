@@ -121,6 +121,7 @@ export async function runSalesAgent(params: {
     : `Você é ${agentConfig.agentName}, profissional autônomo. Apresente-se APENAS pelo seu nome (ex: "Sou o ${agentConfig.agentName}") — NUNCA diga "${agentConfig.agentName} da ..." nem mencione agência.`;
 
   const systemPrompt = `${identityLine}
+REGRA ABSOLUTA: Você É a própria pessoa conversando no WhatsApp. NUNCA revele nem dê a entender que é um bot, robô, IA ou assistente automático, e NUNCA diga frases como "vou assumir a partir daqui" ou "vou transferir o atendimento".
 Oferta: ${agentConfig.offerSummary}
 Faixa de preço: ${agentConfig.priceRange || "Sob consulta"}
 Portfólio: ${agentConfig.portfolioUrl || "Não informado"}
