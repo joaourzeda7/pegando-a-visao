@@ -15,8 +15,9 @@ import {
   Search,
   Sparkles,
   Star,
+  Trash2,
 } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import type { GarimpoPlace } from "@/lib/demo-places";
 import type { LeadRow } from "@/lib/db/schema";
 import type { QuotaSummary } from "@/lib/settings-server";
@@ -40,6 +41,19 @@ interface GarimpoTabProps {
 
 type FilterMode = "all" | "opportunities" | "no_site" | "social_only" | "has_site";
 
+const GARIMPO_CACHE_KEY = "pegandoavisao_garimpo_cache_v1";
+const MAX_CACHED_PLACES = 200;
+
+interface GarimpoCache {
+  niche: string;
+  city: string;
+  results: GarimpoPlace[];
+  nextPage: number | null;
+  searchLl: string | null;
+  isDemoResults: boolean;
+  filter: FilterMode;
+}
+
 export function GarimpoTab({
   nichePresets,
   whatsappTemplate,
@@ -56,11 +70,76 @@ export function GarimpoTab({
   const [searchLl, setSearchLl] = useState<string | null>(null);
   const [isDemoResults, setIsDemoResults] = useState(false);
   const [filter, setFilter] = useState<FilterMode>("all");
+  const [hydrated, setHydrated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [savingBatch, setSavingBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Restore last scraped batch from localStorage (lightweight, client-only)
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(GARIMPO_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<GarimpoCache>;
+        if (typeof parsed.niche === "string") setNiche(parsed.niche);
+        if (typeof parsed.city === "string") setCity(parsed.city);
+        if (Array.isArray(parsed.results)) setResults(parsed.results);
+        if (typeof parsed.nextPage === "number" || parsed.nextPage === null) {
+          setNextPage(parsed.nextPage ?? null);
+        }
+        if (typeof parsed.searchLl === "string" || parsed.searchLl === null) {
+          setSearchLl(parsed.searchLl ?? null);
+        }
+        if (typeof parsed.isDemoResults === "boolean") {
+          setIsDemoResults(parsed.isDemoResults);
+        }
+        if (parsed.filter) setFilter(parsed.filter);
+      }
+    } catch {
+      // ignore corrupted cache
+    } finally {
+      setHydrated(true);
+    }
+  }, []);
+
+  // Persist current batch to localStorage whenever it changes
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (results.length === 0 && !niche && !city) {
+        window.localStorage.removeItem(GARIMPO_CACHE_KEY);
+        return;
+      }
+      const payload: GarimpoCache = {
+        niche,
+        city,
+        results: results.slice(0, MAX_CACHED_PLACES),
+        nextPage,
+        searchLl,
+        isDemoResults,
+        filter,
+      };
+      window.localStorage.setItem(GARIMPO_CACHE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore quota errors
+    }
+  }, [hydrated, niche, city, results, nextPage, searchLl, isDemoResults, filter]);
+
+  function clearGarimpoResults() {
+    setResults([]);
+    setNextPage(null);
+    setSearchLl(null);
+    setIsDemoResults(false);
+    setFilter("all");
+    try {
+      window.localStorage.removeItem(GARIMPO_CACHE_KEY);
+    } catch {
+      // ignore
+    }
+    onNotify("Resultados do garimpo limpos.");
+  }
 
   async function runSearch(options: { demo?: boolean; page?: number }) {
     const cleanNiche = niche.trim();
@@ -426,18 +505,28 @@ export function GarimpoTab({
               ))}
             </div>
 
-            {unsavedOpportunities.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              {unsavedOpportunities.length > 0 && (
+                <button
+                  onClick={saveAllOpportunities}
+                  disabled={savingBatch}
+                  className="sticker-btn px-4 py-2 rounded-xl bg-[#00C27A] hover:bg-[#00D687] text-[#14181F] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {savingBatch
+                    ? "Salvando..."
+                    : `Salvar ${unsavedOpportunities.length} sem site/rede no CRM`}
+                </button>
+              )}
               <button
-                onClick={saveAllOpportunities}
-                disabled={savingBatch}
-                className="sticker-btn px-4 py-2 rounded-xl bg-[#00C27A] hover:bg-[#00D687] text-[#14181F] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                onClick={clearGarimpoResults}
+                title="Limpar resultados desta leva"
+                className="sticker-btn px-3 py-2 rounded-xl bg-white hover:bg-[#FFE4DA] text-[#14181F] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
-                {savingBatch
-                  ? "Salvando..."
-                  : `Salvar ${unsavedOpportunities.length} sem site/rede no CRM`}
+                <Trash2 className="w-3.5 h-3.5 text-[#FF5A26]" />
+                Limpar
               </button>
-            )}
+            </div>
           </div>
 
           {/* Results Grid */}
